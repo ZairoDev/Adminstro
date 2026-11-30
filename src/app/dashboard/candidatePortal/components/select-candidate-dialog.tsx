@@ -26,6 +26,8 @@ export interface SelectionData {
   role: string;
   annualCtc: number;
   workingHours: string;
+  /** Full-time only. Interns are not placed on probation. */
+  probationMonths?: 3 | 6;
   /** Optional — employee marked as Trainer in Add-ons */
   trainerId?: string | null;
   trainerName?: string | null;
@@ -50,6 +52,7 @@ export function SelectCandidateDialog({
   const [role, setRole] = useState("");
   const [annualCtc, setAnnualCtc] = useState("");
   const [workingHours, setWorkingHours] = useState(DEFAULT_WORKING_HOURS);
+  const [probationMonths, setProbationMonths] = useState<"" | "3" | "6">("");
   const [trainer, setTrainer] = useState<CapabilityOption | null>(null);
 
   useEffect(() => {
@@ -73,6 +76,11 @@ export function SelectCandidateDialog({
       return;
     }
 
+    if (positionType === "fulltime" && probationMonths !== "3" && probationMonths !== "6") {
+      alert("Choose a probation period of 3 or 6 months");
+      return;
+    }
+
     const parsedCtc = annualCtc === "" ? NaN : Number(annualCtc);
     if (Number.isNaN(parsedCtc) || parsedCtc < 0) {
       alert("Please enter a valid annual CTC");
@@ -85,6 +93,9 @@ export function SelectCandidateDialog({
       role,
       annualCtc: parsedCtc,
       workingHours: workingHours.trim(),
+      ...(positionType === "fulltime"
+        ? { probationMonths: Number(probationMonths) as 3 | 6 }
+        : {}),
       trainerId: trainer?.id ?? null,
       trainerName: trainer?.name ?? null,
     });
@@ -94,6 +105,7 @@ export function SelectCandidateDialog({
     setRole("");
     setAnnualCtc("");
     setWorkingHours(DEFAULT_WORKING_HOURS);
+    setProbationMonths("");
     setTrainer(null);
   };
 
@@ -158,6 +170,27 @@ export function SelectCandidateDialog({
                 className="w-full px-3 py-2 border border-muted rounded bg-background text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
               />
             </div>
+
+            {positionType === "fulltime" ? (
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-2" htmlFor="probation-months">
+                  Probation
+                </label>
+                <select
+                  id="probation-months"
+                  value={probationMonths}
+                  onChange={(e) => setProbationMonths(e.target.value as "" | "3" | "6")}
+                  className="w-full px-3 py-2 border border-muted rounded bg-background text-foreground focus:border-primary focus:outline-none"
+                >
+                  <option value="">Choose</option>
+                  <option value="3">3 months</option>
+                  <option value="6">6 months</option>
+                </select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  This period is printed in the appointment and onboarding documents.
+                </p>
+              </div>
+            ) : null}
 
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">

@@ -129,6 +129,7 @@ interface SelectionDetails {
   trainingPeriod?: string;
   trainingDate?: string;
   workingHours?: string;
+  probationMonths?: 3 | 6 | null;
   role?: string;
   salary?: string;
   trainerId?: string | null;
@@ -751,6 +752,14 @@ export function OnboardingDetailsView({
                 <InfoRow label="Designation" value={selectionDetails.role} />
                 <InfoRow label="Date of joining" value={selectionDetails.trainingDate} />
                 <InfoRow label="Working hours" value={selectionDetails.workingHours} />
+                <InfoRow
+                  label="Probation"
+                  value={
+                    selectionDetails.probationMonths
+                      ? `${selectionDetails.probationMonths} months`
+                      : undefined
+                  }
+                />
                 <InfoRow label="Annual CTC" value={selectionDetails.salary} />
                 <InfoRow label="Position Type" value={selectionDetails.positionType} />
                 <InfoRow

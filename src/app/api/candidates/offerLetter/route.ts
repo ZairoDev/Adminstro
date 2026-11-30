@@ -18,6 +18,10 @@ import {
 } from "@/lib/officeAddress/resolveRegisteredOfficeAddress";
 import { rupeesInWords } from "@/modules/finance/rupees-in-words";
 import { parseLocalDateString } from "@/lib/utils";
+import {
+  appointmentHoursPhrase,
+  formatProbationPeriod,
+} from "@/lib/hr/appointmentTerms";
 import sharp from "sharp";
 
 type Payload = {
@@ -160,6 +164,8 @@ export async function POST(req: NextRequest) {
     let phase1Duration = "4 to 5 working days"; // Default fallback
     let roleNameFromDb: string | null = null;
     let candidateGender: string | null = null;
+    let storedProbationMonths: number | null = null;
+    let storedWorkingHours: string | null = null;
     if (data.candidateId) {
       try {
         await connectDb();
@@ -195,6 +201,9 @@ export async function POST(req: NextRequest) {
           });
           roleNameFromDb = identity.jobTitle || null;
           candidateGender = typeof candidate.gender === "string" ? candidate.gender : null;
+          const months = candidate.selectionDetails?.probationMonths;
+          storedProbationMonths = months === 3 || months === 6 ? months : null;
+          storedWorkingHours = candidate.selectionDetails?.workingHours?.trim() || null;
         }
       } catch (err) {
         console.error("Error fetching candidate data:", err);
@@ -220,15 +229,7 @@ export async function POST(req: NextRequest) {
       ]);
       // Letterhead registered office is always the legal registered office
       companyAddress = registered.companyAddress;
-      const clientPosting = String(data.postingLocation || "").trim();
-      const isLegacyHardcode =
-        !clientPosting ||
-        /^117\/N\/70/i.test(clientPosting) ||
-        clientPosting.toLowerCase() === "kanpur";
-      // Posting / place of work follows the candidate's assigned office
-      resolvedPostingLocation = isLegacyHardcode
-        ? office.companyAddress
-        : clientPosting;
+      resolvedPostingLocation = office.companyAddress;
     } catch (err) {
       if (err instanceof MissingOfficeAddressError) {
         return NextResponse.json(missingOfficeAddressResponse(), { status: 400 });
@@ -796,11 +797,7 @@ export async function POST(req: NextRequest) {
     // Section 3: Working Hours
     drawNumberedHeading("3", "Working Hours");
     yPosition -= paragraphSpacing / 2;
-    const workingHours =
-      data.workingHours?.trim() ||
-      (data.workingHoursStart && data.workingHoursEnd
-        ? `${data.workingHoursStart} to ${data.workingHoursEnd}`
-        : "11:00 AM to 8:00 PM");
+    const workingHours = appointmentHoursPhrase(storedWorkingHours);
     drawSectionBody(`Your normal working hours shall be from ${workingHours}, or as required based on business needs and Company policy.`);
     yPosition -= paragraphSpacing * 2;
 
@@ -822,7 +819,7 @@ export async function POST(req: NextRequest) {
     // Section 6: Probation & Confirmation
     drawNumberedHeading("6", "Probation & Confirmation");
     yPosition -= paragraphSpacing / 2;
-    const probationPeriod = data.probationPeriod || "six (6) months";
+    const probationPeriod = formatProbationPeriod(storedProbationMonths);
     drawSectionBody(`You shall be on probation for ${probationPeriod} from your date of joining. Terms relating to probation and confirmation are detailed in Annexure – E.`);
     yPosition -= paragraphSpacing * 2;
 
@@ -897,7 +894,7 @@ export async function POST(req: NextRequest) {
     // ANNEXURE – E: Probation & Confirmation Policy
     drawAnnexureLabel("ANNEXURE – E", "Probation & Confirmation Policy");
     const probationItems = [
-      "1. The probation period shall be six (6) months from date of joining.",
+      `1. The probation period shall be ${probationPeriod} from date of joining.`,
       "2. Performance, conduct, attendance, and policy compliance shall be evaluated.",
       "3. Probation may be extended at Management discretion.",
       "4. Confirmation shall be communicated in writing.",

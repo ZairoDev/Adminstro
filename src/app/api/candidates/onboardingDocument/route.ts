@@ -56,6 +56,11 @@ import {
   renderInternOnboardingNda,
   type OnboardingPdfWriter,
 } from "@/lib/pdf/renderInternOnboardingNda";
+import {
+  appointmentHoursPhrase,
+  formatProbationPeriod,
+  placeOfPosting,
+} from "@/lib/hr/appointmentTerms";
 
 type Payload = {
   // Party info
@@ -187,6 +192,8 @@ export async function POST(req: NextRequest) {
     let isIntern = resolveIsIntern(data.employmentType);
     let roleName: string | null = null;
     let appliedDepartment = (data.department || "").trim();
+    let probationLabel = formatProbationPeriod(undefined);
+    let hoursPhrase = appointmentHoursPhrase(undefined);
     if (data.candidateId) {
       try {
         await connectDb();
@@ -216,6 +223,12 @@ export async function POST(req: NextRequest) {
             (candidate as { employmentType?: string }).employmentType,
             candidate.selectionDetails?.positionType
           );
+          probationLabel = formatProbationPeriod(
+            candidate.selectionDetails?.probationMonths,
+          );
+          hoursPhrase = appointmentHoursPhrase(
+            candidate.selectionDetails?.workingHours,
+          );
         }
       } catch (err) {
         console.error("Error fetching candidate data:", err);
@@ -234,6 +247,7 @@ export async function POST(req: NextRequest) {
     }
     let companyAddress: string;
     let agreementCityResolved: string;
+    let postingLocation = "";
     try {
       const [registered, office] = await Promise.all([
         resolveRegisteredOfficeAddress(),
@@ -243,6 +257,7 @@ export async function POST(req: NextRequest) {
       companyAddress = data.companyAddress?.trim() || registered.companyAddress;
       agreementCityResolved =
         data.agreementCity?.trim() || registered.city || office.agreementCity;
+      postingLocation = office.companyAddress;
     } catch (err) {
       if (err instanceof MissingOfficeAddressError) {
         return NextResponse.json(missingOfficeAddressResponse(), { status: 400 });
@@ -252,9 +267,6 @@ export async function POST(req: NextRequest) {
       }
       throw err;
     }
-    const officeStart = data.officeStart ?? "10:00 hrs ISD";
-    const officeEnd = data.officeEnd ?? "18:30 hrs ISD";
-
     // Create PDF
     const pdfDoc = await PDFDocument.create();
     const font = await pdfDoc.embedFont(StandardFonts.TimesRoman);
@@ -1029,9 +1041,9 @@ export async function POST(req: NextRequest) {
     yPosition -= lineHeight ;
 
     drawWrappedText(
-      `2. Your initial place of posting will be at ${
-        data.postingLocation || "__________"
-      }, India. However, you may be transferred, deputed, assigned or seconded on temporary or permanent basis in India or outside India as and when required to serve any office or location of the Company, its subsidiaries, associates, affiliates or any of the group companies, whether existing or acquired later, at the sole discretion of the Company. The transfer will not deem to constitute a change in conditions of your service and you will, to the extent possible, be treated in the same or equivalent management grade as applicable to that particular organization. In such case, your services will also be governed by the policies of that location. You may be required to travel on Company work and your expenses for same will be reimbursed as per the Company policy for the same prevailing at that time.`,
+      `2. Your initial place of posting will be at ${placeOfPosting(
+        postingLocation,
+      )}. However, you may be transferred, deputed, assigned or seconded on temporary or permanent basis in India or outside India as and when required to serve any office or location of the Company, its subsidiaries, associates, affiliates or any of the group companies, whether existing or acquired later, at the sole discretion of the Company. The transfer will not deem to constitute a change in conditions of your service and you will, to the extent possible, be treated in the same or equivalent management grade as applicable to that particular organization. In such case, your services will also be governed by the policies of that location. You may be required to travel on Company work and your expenses for same will be reimbursed as per the Company policy for the same prevailing at that time.`,
       leftMargin + 5,
       bodySize
     );
@@ -1163,7 +1175,7 @@ export async function POST(req: NextRequest) {
     yPosition -= lineHeight;
 
     drawWrappedText(
-      `15. You are required to comply with the Company's standard business hours which are at present from ${officeStart} to ${officeEnd}, but, are subject to change at the sole discretion of the Company. You are expected to follow standard office timing without fail and devote complete office hours productively. Remunerations and payments shall be based on actual work time calculations. If you are found to be turning to office late than office timing, it shall be considered as Half Day and matter shall be escalated to management.`,
+      `15. You are required to comply with the Company's standard business hours which are at present from ${hoursPhrase}, but, are subject to change at the sole discretion of the Company. You are expected to follow standard office timing without fail and devote complete office hours productively. Remunerations and payments shall be based on actual work time calculations. If you are found to be turning to office late than office timing, it shall be considered as Half Day and matter shall be escalated to management.`,
       leftMargin + 5,
       bodySize
     );
@@ -1215,7 +1227,7 @@ export async function POST(req: NextRequest) {
     yPosition -= lineHeight;
 
     drawWrappedText(
-      "18. You will be on probation for a period of 06 (six) months from the date of your joining, which may be extended or reduced at the sole discretion of the Management based on your performance. You shall not deem to be confirmed unless you are confirmed in writing by the Management.",
+      `18. You will be on probation for a period of ${probationLabel} from the date of your joining, which may be extended or reduced at the sole discretion of the Management based on your performance. You shall not deem to be confirmed unless you are confirmed in writing by the Management.`,
       leftMargin + 5,
       bodySize
     );
@@ -1633,7 +1645,7 @@ export async function POST(req: NextRequest) {
     yPosition -= lineHeight;
 
     drawWrappedText(
-      "49. During probation: You may leave your services by giving 30 (thirty) days' notice in writing, or payment of equivalent salary in lieu thereof.",
+      `49. During the probation period of ${probationLabel}: You may leave your services by giving 30 (thirty) days' notice in writing, or payment of equivalent salary in lieu thereof.`,
       leftMargin + 5,
       bodySize
     );

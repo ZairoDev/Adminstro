@@ -15,6 +15,7 @@ import { useAuthStore } from "@/AuthStore";
 import { useDashboardAccess } from "@/hooks/useDashboardAccess";
 import { getRandomQuote } from "@/util/getRandomQuote";
 
+import { ComplianceAlertsSection } from "@/components/dashboard/ComplianceAlertsSection";
 import { SuperAdminTabDashboard } from "@/components/dashboard/SuperAdminTabDashboard";
 import { TwoTabDashboard } from "@/components/dashboard/TwoTabDashboard";
 import {
@@ -230,6 +231,7 @@ const Dashboard = () => {
         </div>
       </div>
 
+      {role === "SuperAdmin" && <ComplianceAlertsSection />}
       {role === "SuperAdmin" && <SuperAdminTabDashboard />}
 
       {role === "Sales-TeamLead" && (

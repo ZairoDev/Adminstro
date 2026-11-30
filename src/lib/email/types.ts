@@ -22,6 +22,7 @@ export interface SelectionDetails {
   trainingPeriod?: string;
   trainingDate?: string;
   workingHours?: string;
+  probationMonths?: 3 | 6;
   salary?: string | number;
   role: string;
 }

@@ -15,6 +15,7 @@ import { SignaturePad } from "../../components/signature-pad";
 import { SignaturePreviewModal } from "../../components/signature-preview-modal";
 import axios from "@/util/axios";
 import { parseDashboardPath } from "@/features/people/navigation";
+import { getCandidateOfficePostingLocation } from "../utils/officeAddressFromCandidate";
 
 interface Candidate {
   _id: string;
@@ -244,11 +245,10 @@ export default function OfferLetterPage() {
         dateOfJoining: candidate.selectionDetails?.trainingDate
           ? String(candidate.selectionDetails.trainingDate)
           : new Date().toISOString().slice(0, 10),
-        postingLocation: (candidate.officeAddressId && typeof candidate.officeAddressId === "object" && (candidate.officeAddressId.formattedAddress || candidate.officeAddressId.city)) || candidate.officeLocation || candidate.city || "",
+        postingLocation: getCandidateOfficePostingLocation(candidate),
         annualCTC: annualCTC,
-        workingHours: candidate.selectionDetails?.workingHours?.trim() || "11:00 AM to 8:00 PM",
+        workingHours: candidate.selectionDetails?.workingHours?.trim() || "",
         salaryPaymentCycle: "15th to 18th",
-        probationPeriod: "six (6) months",
         candidateId: candidate._id,
       };
 
@@ -534,11 +534,10 @@ export default function OfferLetterPage() {
         dateOfJoining: candidate.selectionDetails?.trainingDate
           ? String(candidate.selectionDetails.trainingDate)
           : new Date().toISOString().slice(0, 10),
-        postingLocation: (candidate.officeAddressId && typeof candidate.officeAddressId === "object" && (candidate.officeAddressId.formattedAddress || candidate.officeAddressId.city)) || candidate.officeLocation || candidate.city || "",
+        postingLocation: getCandidateOfficePostingLocation(candidate),
         annualCTC: annualCTC,
-        workingHours: candidate.selectionDetails?.workingHours?.trim() || "11:00 AM to 8:00 PM",
+        workingHours: candidate.selectionDetails?.workingHours?.trim() || "",
         salaryPaymentCycle: "15th to 18th",
-        probationPeriod: "six (6) months",
         candidateId: candidate._id,
         candidateSignatureBase64: signature.url,
         signingDate: new Date().toISOString(), // Add signing date

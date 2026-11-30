@@ -545,6 +545,7 @@ export default function CandidateDetailPage() {
           role: data.role,
           salary: data.annualCtc,
           workingHours: data.workingHours,
+          ...(data.probationMonths ? { probationMonths: data.probationMonths } : {}),
         },
       },
       recipientEmail: candidate?.email || "",

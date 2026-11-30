@@ -30,6 +30,7 @@ export function useCandidateActions(
             role: data.role,
             salary: data.annualCtc,
             workingHours: data.workingHours,
+            ...(data.probationMonths ? { probationMonths: data.probationMonths } : {}),
             ...(data.trainerId
               ? {
                   trainerId: data.trainerId,

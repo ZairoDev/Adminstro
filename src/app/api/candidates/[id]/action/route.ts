@@ -18,6 +18,7 @@ const selectionDetailsSchema = z
     trainingPeriod: z.string().optional(),
     trainingDate: z.string().optional(),
     workingHours: z.string().optional(),
+    probationMonths: z.union([z.literal(3), z.literal(6)]).optional(),
     role: z.string(),
     salary: z.union([z.string(), z.number()]).optional(),
     trainerId: z.string().trim().nullable().optional(),

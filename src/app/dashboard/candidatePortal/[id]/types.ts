@@ -119,6 +119,7 @@ export interface Candidate {
     trainingPeriod?: string;
     trainingDate?: string; // Date of joining (YYYY-MM-DD)
     workingHours?: string;
+    probationMonths?: 3 | 6 | null;
     role: string;
     salary?: string;
     offerLetterSent?: boolean;

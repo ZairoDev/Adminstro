@@ -171,6 +171,8 @@ const CandidateSchema = new Schema(
       trainingPeriod: { type: String, default: null },
       trainingDate: { type: String, default: null }, // Date of joining (YYYY-MM-DD)
       workingHours: { type: String, default: null },
+      /** Full-time probation chosen by HR. 3 or 6 months. Interns leave this empty. */
+      probationMonths: { type: Number, enum: [3, 6], default: null },
       role: { type: String, default: null },
       salary: { type: String, default: null }, // Annual CTC
       /** Optional onboarding trainer (employee marked isTrainer). Copied to employee on create. */

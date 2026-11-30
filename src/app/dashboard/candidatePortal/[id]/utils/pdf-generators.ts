@@ -210,9 +210,8 @@ export const generateUnsignedOfferLetter = async (
       : new Date().toISOString().slice(0, 10),
     postingLocation: getCandidateOfficePostingLocation(candidate),
     annualCTC,
-    workingHours: candidate.selectionDetails?.workingHours?.trim() || "11:00 AM to 8:00 PM",
+    workingHours: candidate.selectionDetails?.workingHours?.trim() || "",
     salaryPaymentCycle: "15th to 18th",
-    probationPeriod: "six (6) months",
     candidateId: candidate._id,
   };
 

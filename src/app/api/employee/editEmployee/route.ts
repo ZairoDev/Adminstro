@@ -52,6 +52,7 @@ interface RequestBody {
   salary?: number;
   empType?: string;
   duration?: string;
+  dateOfJoining?: Date | string | null;
   isLocked?: boolean;
   lockReason?: "manual" | "pip" | null;
   inactiveReason?: string | null;
@@ -162,6 +163,21 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     }
     if (updateFields.empType) updateData.empType = updateFields.empType;
     if (updateFields.duration) updateData.duration = updateFields.duration;
+    if (Object.keys(updateFields).includes("dateOfJoining")) {
+      const joining = updateFields.dateOfJoining;
+      if (joining == null || joining === "") {
+        updateData.dateOfJoining = null;
+      } else {
+        const parsed = new Date(joining);
+        if (Number.isNaN(parsed.getTime())) {
+          return NextResponse.json(
+            { error: "dateOfJoining must be a valid date" },
+            { status: 400 },
+          );
+        }
+        updateData.dateOfJoining = parsed;
+      }
+    }
     if (Object.keys(updateFields).includes("isLocked")) {
       updateData.isLocked = updateFields.isLocked;
     }

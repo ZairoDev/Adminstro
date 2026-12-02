@@ -231,7 +231,7 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {role === "SuperAdmin" && <ComplianceAlertsSection />}
+      {role ? <ComplianceAlertsSection /> : null}
       {role === "SuperAdmin" && <SuperAdminTabDashboard />}
 
       {role === "Sales-TeamLead" && (

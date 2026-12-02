@@ -2,14 +2,22 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
-  complianceLetter,
   gapSummary,
   mandateSeverity,
   severityLabel,
   severityRank,
   type SeverityBand,
 } from "@/modules/compliance-alerts/rules";
+import {
+  addPayrollMonths,
+  comparePayrollMonths,
+  currentPayrollMonth,
+  payrollMonthLabel,
+  parsePayrollMonth,
+  type PayrollMonth,
+} from "@/modules/finance/salary-month";
 
 type ComplianceAlertRow = {
   id: string;
@@ -18,11 +26,10 @@ type ComplianceAlertRow = {
   kindLabel: string;
   employeeName: string;
   employeeRole: string;
-  message: string;
+  periodEnd: string;
   periodLabel: string;
   required: number;
   actual: number;
-  emailSent: boolean;
 };
 
 type ScoredGap = {
@@ -119,37 +126,206 @@ function fillPercent(gap: ScoredGap): number {
   return Math.round(gap.recordedShare * 100);
 }
 
+function istToday(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function monthChoices(): PayrollMonth[] {
+  const current = currentPayrollMonth();
+  const months: PayrollMonth[] = [];
+  let cursor = addPayrollMonths(current, -11);
+  while (comparePayrollMonths(cursor, current) <= 0) {
+    months.push(cursor);
+    cursor = addPayrollMonths(cursor, 1);
+  }
+  return months.reverse();
+}
+
+type WarningDay = {
+  date: string;
+  band: SeverityBand;
+  gaps: ScoredGap[];
+};
+
+function warningDaysFor(gaps: ScoredGap[], monthKey: string): WarningDay[] {
+  const byDate = new Map<string, ScoredGap[]>();
+  for (const gap of gaps) {
+    if (!gap.alert.periodEnd.startsWith(monthKey)) continue;
+    const list = byDate.get(gap.alert.periodEnd) ?? [];
+    list.push(gap);
+    byDate.set(gap.alert.periodEnd, list);
+  }
+  return [...byDate.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([date, dayGaps]) => ({
+      date,
+      band: dayGaps.reduce<SeverityBand>(
+        (current, gap) => (severityRank(gap.band) > severityRank(current) ? gap.band : current),
+        "green",
+      ),
+      gaps: [...dayGaps].sort((left, right) => right.score - left.score),
+    }));
+}
+
+function GapDetails({ gap }: { gap: ScoredGap }) {
+  const style = BAND_STYLE[gap.band];
+  const filled = fillPercent(gap);
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-foreground">{gap.summary}</p>
+        <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${style.chip}`}>
+          {severityLabel(gap.band)}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <div
+          className={`h-1.5 flex-1 overflow-hidden rounded-full ${style.rail}`}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={filled}
+          aria-label={`${gap.summary}, ${severityLabel(gap.band)}`}
+        >
+          <span className={`block h-full rounded-full ${style.bar}`} style={{ width: `${filled}%` }} />
+        </div>
+        <span className="shrink-0 text-xs text-muted-foreground">{gap.alert.periodLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+function PersonAlerts({
+  person,
+  rank,
+  workingDays,
+  monthKey,
+  today,
+}: {
+  person: RankedPerson;
+  rank?: number;
+  workingDays: number;
+  monthKey: string;
+  today: string;
+}) {
+  const days = warningDaysFor(person.gaps, monthKey);
+  const todayInMonth = today.startsWith(monthKey);
+  const todayHasWarning = days.some((day) => day.date === today);
+  const [selected, setSelected] = useState(todayInMonth && todayHasWarning ? today : "");
+  const open = days.find((day) => day.date === selected);
+
+  return (
+    <div className="px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {rank != null ? (
+          <span className="w-6 text-sm font-semibold tabular-nums text-muted-foreground">{rank}</span>
+        ) : null}
+        <p className="min-w-0 flex-1 text-sm font-medium text-foreground">
+          {person.name}
+          <span className="ml-2 font-normal text-muted-foreground">{person.role}</span>
+          <span className="ml-2 font-normal text-muted-foreground">{workingDays} working days</span>
+        </p>
+        <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${BAND_STYLE[person.band].chip}`}>
+          {severityLabel(person.band)}
+        </span>
+      </div>
+      {days.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={`Warning days for ${person.name}`}>
+          {days.map((day) => {
+            const active = selected === day.date;
+            const style = BAND_STYLE[day.band];
+            return (
+              <button
+                key={day.date}
+                type="button"
+                aria-pressed={active}
+                aria-label={`${Number(day.date.slice(8))} ${severityLabel(day.band)}`}
+                className={`h-8 min-w-8 rounded-md border px-2 text-xs font-medium tabular-nums ${style.chip} ${active ? "ring-2 ring-foreground" : ""}`}
+                onClick={() => setSelected(active ? "" : day.date)}
+              >
+                {Number(day.date.slice(8))}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-muted-foreground">No warning day in this month.</p>
+      )}
+      {open ? (
+        <ul className="mt-3 space-y-3 border-t border-border pt-3">
+          {person.gaps.map((gap) => (
+            <li
+              key={gap.alert.id}
+              className={
+                gap.alert.periodEnd === selected ? "rounded-md bg-muted/70 px-2 py-2" : undefined
+              }
+            >
+              <GapDetails gap={gap} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function ComplianceAlertsSection() {
+  const current = currentPayrollMonth();
+  const [monthKey, setMonthKey] = useState(current.key);
   const [alerts, setAlerts] = useState<ComplianceAlertRow[] | null>(null);
+  const [workingDays, setWorkingDays] = useState<Record<string, number>>({});
+  const [scope, setScope] = useState<"all" | "own">("own");
   const [failed, setFailed] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const today = istToday();
+  const month = parsePayrollMonth(monthKey) ?? current;
+  const atLatest = comparePayrollMonths(month, current) >= 0;
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/compliance-alerts", { cache: "no-store" })
+    setFailed(false);
+    setAlerts(null);
+    fetch(`/api/compliance-alerts?month=${monthKey}`, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("Failed to load alerts");
-        const body = (await response.json()) as { alerts?: ComplianceAlertRow[] };
-        if (!cancelled) setAlerts(body.alerts ?? []);
+        const body = (await response.json()) as {
+          alerts?: ComplianceAlertRow[];
+          scope?: "all" | "own";
+          workingDays?: Record<string, number>;
+        };
+        if (!cancelled) {
+          setAlerts(body.alerts ?? []);
+          setWorkingDays(body.workingDays ?? {});
+          setScope(body.scope === "all" ? "all" : "own");
+        }
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) {
+          setFailed(true);
+          setAlerts([]);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [monthKey]);
 
   const ranked = useMemo(() => (alerts ? rankPeople(alerts) : []), [alerts]);
   const counts = useMemo(() => {
-    return ranked.reduce(
-      (total, person) => {
-        total[person.band] += 1;
-        return total;
-      },
-      { red: 0, yellow: 0, green: 0 },
-    );
-  }, [ranked]);
+    const total = { red: 0, yellow: 0, green: 0 };
+    if (scope === "own") {
+      for (const person of ranked) {
+        for (const gap of person.gaps) total[gap.band] += 1;
+      }
+      return total;
+    }
+    for (const person of ranked) total[person.band] += 1;
+    return total;
+  }, [ranked, scope]);
 
   return (
     <section className="mb-6 rounded-lg border border-border bg-card" aria-label="Alerts">
@@ -157,7 +333,9 @@ export function ComplianceAlertsSection() {
         <div>
           <h2 className="text-sm font-semibold text-foreground">Alerts</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Ranked by how far each person is from the mandate. High is furthest. Close still missed, by a small margin.
+            {scope === "all"
+              ? "Ranked by how far each person is from the mandate. A day shows the strongest warning for that day."
+              : "Your warning days. A day shows the strongest warning for that day."}
           </p>
         </div>
         {ranked.length > 0 ? (
@@ -172,6 +350,49 @@ export function ComplianceAlertsSection() {
             ))}
           </div>
         ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10 cursor-pointer"
+          onClick={() => setMonthKey(addPayrollMonths(month, -1).key)}
+        >
+          Previous
+        </Button>
+        <label className="sr-only" htmlFor="alerts-month">
+          Month
+        </label>
+        <select
+          id="alerts-month"
+          className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+          value={month.key}
+          onChange={(event) => setMonthKey(event.target.value)}
+        >
+          {monthChoices().map((option) => (
+            <option key={option.key} value={option.key}>
+              {payrollMonthLabel(option)}
+            </option>
+          ))}
+        </select>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10 cursor-pointer"
+          disabled={atLatest}
+          onClick={() => setMonthKey(addPayrollMonths(month, 1).key)}
+        >
+          Next
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10 cursor-pointer"
+          onClick={() => setMonthKey(current.key)}
+        >
+          This month
+        </Button>
       </div>
 
       {alerts === null && !failed ? (
@@ -189,80 +410,18 @@ export function ComplianceAlertsSection() {
       ) : null}
 
       {ranked.length > 0 ? (
-        <ol className="divide-y divide-border">
+        <div className="divide-y divide-border">
           {ranked.map((person, index) => (
-            <li key={person.key} className="px-4 py-3">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 w-6 text-sm font-semibold tabular-nums text-muted-foreground">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium text-foreground">
-                      {person.name}
-                      <span className="ml-2 font-normal text-muted-foreground">{person.role}</span>
-                    </p>
-                    <span
-                      className={`rounded-md border px-2 py-0.5 text-xs font-medium ${BAND_STYLE[person.band].chip}`}
-                    >
-                      {severityLabel(person.band)}
-                    </span>
-                  </div>
-                  <ul className="mt-3 space-y-3">
-                    {person.gaps.map((gap) => {
-                      const open = openId === gap.alert.id;
-                      const style = BAND_STYLE[gap.band];
-                      const filled = fillPercent(gap);
-                      return (
-                        <li key={gap.alert.id}>
-                          <button
-                            type="button"
-                            className="w-full rounded-md text-left hover:bg-muted/40"
-                            aria-expanded={open}
-                            onClick={() => setOpenId(open ? null : gap.alert.id)}
-                          >
-                            <span className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-sm text-foreground">{gap.summary}</span>
-                              <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${style.chip}`}>
-                                {severityLabel(gap.band)}
-                              </span>
-                            </span>
-                            <span className="mt-2 flex items-center gap-3">
-                              <span
-                                className={`h-1.5 flex-1 overflow-hidden rounded-full ${style.rail}`}
-                                role="progressbar"
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={filled}
-                                aria-label={`${gap.summary}, ${severityLabel(gap.band)}`}
-                              >
-                                <span
-                                  className={`block h-full rounded-full ${style.bar}`}
-                                  style={{ width: `${filled}%` }}
-                                />
-                              </span>
-                              <span className="shrink-0 text-xs text-muted-foreground">
-                                {gap.alert.periodLabel}
-                              </span>
-                            </span>
-                            <span className="mt-1 block text-xs text-muted-foreground">
-                              {gap.alert.emailSent ? "Email sent" : "Email pending"}
-                            </span>
-                          </button>
-                          {open ? (
-                            <p className="whitespace-pre-wrap px-1 pb-1 pt-2 text-sm leading-6 text-foreground">
-                              {complianceLetter(person.name, gap.alert.message)}
-                            </p>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              </div>
-            </li>
+            <PersonAlerts
+              key={`${person.key}:${monthKey}`}
+              person={person}
+              rank={scope === "all" ? index + 1 : undefined}
+              workingDays={workingDays[person.key] ?? 0}
+              monthKey={monthKey}
+              today={today}
+            />
           ))}
-        </ol>
+        </div>
       ) : null}
     </section>
   );

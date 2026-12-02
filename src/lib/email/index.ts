@@ -671,10 +671,7 @@ export interface LoginNotificationEmailPayload {
   employeeId: string;
 }
 
-const LOGIN_NOTIFICATION_CC = [
-  "zairo.international@gmail.com",
-  "ankita@vacationsaga.com",
-] as const;
+const LOGIN_NOTIFICATION_CC = ["ankita@vacationsaga.com"] as const;
 
 function formatLoginTimeIst(loginTime: Date): string {
   const formatted = loginTime.toLocaleString("en-IN", {

@@ -31,6 +31,7 @@ export type ComplianceAlertView = {
   id: string;
   kind: ComplianceAlertKind;
   kindLabel: string;
+  employeeId: string;
   employeeName: string;
   employeeRole: string;
   title: string;
@@ -58,6 +59,7 @@ function toView(row: ComplianceAlertDoc): ComplianceAlertView {
     id: String(row._id),
     kind,
     kindLabel: complianceKindLabel(kind),
+    employeeId: row.employeeId,
     employeeName: row.employeeName,
     employeeRole: row.role,
     title: row.title,

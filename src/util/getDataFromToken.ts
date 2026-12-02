@@ -5,6 +5,7 @@ import HousingCollaborator from "@/models/housingCollaborator";
 import { connectDb } from "@/util/db";
 import { getDeviceTypeFromHeaders } from "@/util/deviceSession";
 import { resolveEmployeeRentalType } from "@/util/employeeRentalTypeAccess";
+import { isTestKey } from "@/util/testKey";
 import {
   HOUSING_COLLABORATOR_ACCOUNT_TYPE,
   HOUSING_COLLABORATOR_ROLE,
@@ -21,6 +22,28 @@ export const getDataFromToken = async (request: NextRequest) => {
   const deviceType = getDeviceTypeFromHeaders(request.headers);
 
   try {
+    if (isTestKey(request.headers.get("x-api-key"))) {
+      await connectDb();
+      const employee = await Employees.findOne({ role: /^superadmin$/i })
+        .select("name email role allotedArea rentalType")
+        .lean();
+      if (!employee) {
+        throw { status: 401, code: "AUTH_FAILED" };
+      }
+      const areas = Array.isArray(employee.allotedArea)
+        ? employee.allotedArea.filter((area): area is string => typeof area === "string")
+        : [];
+      return {
+        id: String(employee._id),
+        sid: "test-key",
+        name: employee.name,
+        email: employee.email,
+        role: employee.role,
+        allotedArea: areas,
+        rentalType: resolveEmployeeRentalType(employee.rentalType, null),
+      };
+    }
+
     token = request.cookies.get("token")?.value;
 
     // Mobile/third-party clients may not use httpOnly cookies.

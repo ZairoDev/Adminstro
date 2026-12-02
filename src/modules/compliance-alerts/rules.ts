@@ -222,3 +222,69 @@ export function complianceLetter(employeeName: string, message: string): string 
   const name = employeeName.trim() || "Colleague";
   return `Dear ${name},\n\n${message}\n\nRegards,\nAdminstro`;
 }
+
+export type SeverityBand = "red" | "yellow" | "green";
+
+export type MandateSeverity = {
+  band: SeverityBand;
+  /** 0 is the smallest miss. 1 is a complete miss. */
+  score: number;
+  /** Share of a count mandate already on record, from 0 to 1. */
+  recordedShare: number;
+};
+
+export function severityRank(band: SeverityBand): number {
+  if (band === "red") return 3;
+  if (band === "yellow") return 2;
+  return 1;
+}
+
+export function severityLabel(band: SeverityBand): string {
+  if (band === "red") return "High";
+  if (band === "yellow") return "Watch";
+  return "Close";
+}
+
+/**
+ * Red is a wide miss, yellow is a partial miss, green is only just short.
+ * Late attendance uses how far the person is past the allowed late days.
+ */
+export function mandateSeverity(input: {
+  kind: ComplianceAlertKind;
+  actual: number;
+  required: number;
+}): MandateSeverity {
+  if (input.kind === "late") {
+    const limit = Math.max(input.required, 1);
+    const allowed = Math.max(limit - 1, 0);
+    const over = Math.max(input.actual - allowed, 0);
+    const score = Math.min(1, over / limit);
+    const band: SeverityBand = over >= 3 ? "red" : over >= 2 ? "yellow" : "green";
+    return { band, score, recordedShare: Math.max(0, 1 - score) };
+  }
+
+  const required = Math.max(input.required, 1);
+  const recordedShare = Math.max(0, Math.min(1, input.actual / required));
+  const band: SeverityBand =
+    recordedShare < 0.4 ? "red" : recordedShare < 0.8 ? "yellow" : "green";
+  return { band, score: 1 - recordedShare, recordedShare };
+}
+
+export function gapSummary(input: {
+  kind: ComplianceAlertKind;
+  actual: number;
+  required: number;
+}): string {
+  switch (input.kind) {
+    case "owners":
+      return `Unable to meet the owner target, ${input.actual} of ${input.required}`;
+    case "visits":
+      return `Unable to meet the visit target, ${input.actual} of ${input.required}`;
+    case "booking":
+      return `No booking in the window, ${input.actual} of ${input.required}`;
+    case "leads":
+      return `Unable to meet the lead target, ${input.actual} of ${input.required}`;
+    case "late":
+      return `Frequently late, ${input.actual} late arrivals`;
+  }
+}

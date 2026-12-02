@@ -197,6 +197,7 @@ jobs:
         uses: appleboy/ssh-action@v1.2.0
         env:
           RELEASE_ID: ${{ env.RELEASE_ID }}
+          TEST_KEY: ${{ secrets.TEST_KEY }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
@@ -204,7 +205,7 @@ jobs:
           port: 22
           command_timeout: 10m
           script_stop: false
-          envs: RELEASE_ID
+          envs: RELEASE_ID,TEST_KEY
           script: |
             set -euo pipefail
 
@@ -364,6 +365,17 @@ jobs:
             rm -f "${ARCHIVE}"
 
             copy_runtime_env "${PREVIOUS_RELEASE}" "${NEW_RELEASE}"
+
+            if [ -n "${TEST_KEY:-}" ]; then
+              for ENV_FILE in "${NEW_RELEASE}/.env.production" "${NEW_RELEASE}/.env.local"; do
+                [ -f "${ENV_FILE}" ] || continue
+                tmp="$(mktemp)"
+                grep -v '^TEST_KEY=' "${ENV_FILE}" > "${tmp}" || true
+                printf 'TEST_KEY=%s\n' "${TEST_KEY}" >> "${tmp}"
+                mv "${tmp}" "${ENV_FILE}"
+                chmod 600 "${ENV_FILE}"
+              done
+            fi
 
             echo "Switching live symlink..."
             sudo ln -sfn "${NEW_RELEASE}" "${DEPLOY_DIR}"

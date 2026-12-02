@@ -9,6 +9,8 @@ import {
   complianceDedupeKey,
   complianceLetter,
   dailyMandateShort,
+  gapSummary,
+  mandateSeverity,
   formatComplianceDate,
   isExpectedWorkingDay,
   isLeadMandateRole,
@@ -171,6 +173,30 @@ describe("late attendance", () => {
     });
     expect(first).toBe(repeat);
     expect(nextLate).not.toBe(first);
+  });
+});
+
+describe("mandate severity", () => {
+  it("ranks a complete miss above a partial miss, and a near miss as close", () => {
+    const missedVisits = mandateSeverity({ kind: "visits", actual: 0, required: VISITS_PER_DAY });
+    const partialOwners = mandateSeverity({ kind: "owners", actual: 2, required: OWNERS_PER_DAY });
+    const nearOwners = mandateSeverity({ kind: "owners", actual: 4, required: OWNERS_PER_DAY });
+
+    expect(missedVisits.band).toBe("red");
+    expect(partialOwners.band).toBe("yellow");
+    expect(nearOwners.band).toBe("green");
+    expect(missedVisits.score).toBeGreaterThan(partialOwners.score);
+    expect(partialOwners.score).toBeGreaterThan(nearOwners.score);
+    expect(gapSummary({ kind: "owners", actual: 2, required: 5 })).toContain("owner target");
+  });
+
+  it("treats a late streak that only just crosses the line as milder than a longer one", () => {
+    const justOver = mandateSeverity({ kind: "late", actual: 3, required: LATE_DAYS_THRESHOLD });
+    const longer = mandateSeverity({ kind: "late", actual: 6, required: LATE_DAYS_THRESHOLD });
+    expect(justOver.band).toBe("green");
+    expect(longer.band).toBe("red");
+    expect(longer.score).toBeGreaterThan(justOver.score);
+    expect(gapSummary({ kind: "late", actual: 3, required: 3 })).toContain("Frequently late");
   });
 });
 

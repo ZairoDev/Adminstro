@@ -10,6 +10,9 @@ import { Cake, PartyPopper } from "lucide-react";
 import { DashboardSectionSkeleton } from "@/components/ui/DashboardSectionSkeleton";
 import { TextFlippingBoard, normalizeFlapText } from "@/components/ui/text-flipping-board";
 import { PipStatusBadge } from "@/components/pip/PipStatusBadge";
+import { SelfDescriptionPrompt } from "@/components/dashboard/SelfDescriptionPrompt";
+import { SelfDescriptionThanks } from "@/components/dashboard/SelfDescriptionThanks";
+import axios from "@/util/axios";
 // Auth & Dashboard Access
 import { useAuthStore } from "@/AuthStore";
 import { useDashboardAccess } from "@/hooks/useDashboardAccess";
@@ -56,6 +59,9 @@ const Dashboard = () => {
 
   // Celebration flip-card dismissal (quote flip UI)
   const [isCelebrationDismissed, setIsCelebrationDismissed] = useState(false);
+  const [bioState, setBioState] = useState<
+    "loading" | "needed" | "thanks" | "done"
+  >("loading");
   const [isNotificationDismissed, setIsNotificationDismissed] = useState(false);
   const celebrationToastShownRef = useRef(false);
 
@@ -95,6 +101,23 @@ const Dashboard = () => {
       );
     }
   }, [isLoadingCelebrations, centralizedCelebrations]);
+
+  useEffect(() => {
+    if (!token?.id) return;
+    let cancelled = false;
+    axios
+      .get<{ needsDescription?: boolean }>("/api/employee/self-description")
+      .then((response) => {
+        if (cancelled) return;
+        setBioState(response.data.needsDescription ? "needed" : "done");
+      })
+      .catch(() => {
+        if (!cancelled) setBioState("done");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token?.id]);
 
   const displayQuote = useMemo(() => {
     if (!token?.name) return "Welcome to your dashboard!";
@@ -186,6 +209,16 @@ const Dashboard = () => {
         <div className="mb-2 flex justify-end">
           <PipStatusBadge />
         </div>
+        {bioState === "loading" ? (
+          <div className="h-[88px] animate-pulse rounded-xl bg-muted" />
+        ) : bioState === "needed" ? (
+          <SelfDescriptionPrompt onSaved={() => setBioState("thanks")} />
+        ) : bioState === "thanks" ? (
+          <SelfDescriptionThanks
+            name={token?.name?.trim().split(" ")[0]}
+            onFinished={() => setBioState("done")}
+          />
+        ) : (
         <div
           className="relative w-full transition-transform duration-700 ease-in-out"
           style={{
@@ -229,6 +262,7 @@ const Dashboard = () => {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {role ? <ComplianceAlertsSection /> : null}

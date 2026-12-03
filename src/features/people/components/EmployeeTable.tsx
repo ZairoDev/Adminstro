@@ -286,7 +286,16 @@ export default function EmployeeTable({
                 <TableCell
                   className={`${employee.isActive ? "text-green-600" : "text-red-600"}`}
                 >
-                  {employee.name}
+                  {isRestricted ? (
+                    employee.name
+                  ) : (
+                    <Link
+                      href={`/dashboard/employeedetails/${employee._id}`}
+                      className="font-medium hover:underline"
+                    >
+                      {employee.name}
+                    </Link>
+                  )}
                 </TableCell>
                 <TableCell>
                   {isRestricted ? (

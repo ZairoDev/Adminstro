@@ -101,6 +101,7 @@ import { usePersonPermissions } from "@/features/people/hooks/usePersonPermissio
 
 import { OfficeDetailsDialog } from "@/features/people/components/OfficeDetailsDialog";
 import { FeaturedProfileDialog } from "@/components/employee/FeaturedProfileDialog";
+import { EmployeeIntroduction } from "@/components/employee/EmployeeIntroduction";
 import {
   missingFeaturedFields,
   toFeaturedProfileValues,
@@ -1688,6 +1689,11 @@ export default function PersonDetailPage() {
                         {employee.organization || "VacationSaga"}
                       </p>
                     </div>
+                    {canVerify && employee.description?.trim() ? (
+                      <div className="border-t pt-3">
+                        <EmployeeIntroduction description={employee.description} />
+                      </div>
+                    ) : null}
                   </Card>
 
                   <Card className="p-4 space-y-4 mt-4">

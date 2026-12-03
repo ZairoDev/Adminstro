@@ -32,8 +32,15 @@ import {
   Star,
   Trophy,
   FileText,
+  Briefcase,
+  Layers,
+  Eye,
+  EyeOff,
+  KeyRound,
 } from "lucide-react";
 import axios from "@/util/axios";
+import { useAuthStore } from "@/AuthStore";
+import { EmployeeIntroduction } from "@/components/employee/EmployeeIntroduction";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 import React, { useEffect, useState } from "react";
@@ -106,6 +113,7 @@ import {
 } from "@/lib/employee/featuredProfile";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmailPreviewDialog } from "@/components/EmailPreviewDialog";
 import { PipIssueConfirmationDialog } from "@/components/pip/PipIssueConfirmationDialog";
 import { hiringWorkspacePath } from "@/features/people/navigation";
@@ -219,6 +227,9 @@ const APPRECIATION_TYPE_CONFIG: Record<
 export default function EmployeeProfilePage({ params }: PageProps) {
   const userId = params.id[0];
   const { toast } = useToast();
+  const { token } = useAuthStore();
+  const canSeeIntroduction =
+    token?.role === "HR" || token?.role === "SuperAdmin";
   const [user, setUser] = useState<EmployeeInterface>();
   const [loadinguserDetails, setLoadinguserDetails] = useState(false);
   const [isActive, setIsActive] = useState(false);
@@ -239,6 +250,9 @@ export default function EmployeeProfilePage({ params }: PageProps) {
     notes: "",
     sendEmail: true,
   });
+
+  const [recordsTab, setRecordsTab] = useState("warnings");
+  const [infoTab, setInfoTab] = useState("personal");
 
   // PIP Section State
   const [pips, setPips] = useState<PIPRecord[]>([]);
@@ -328,6 +342,7 @@ export default function EmployeeProfilePage({ params }: PageProps) {
   const [copySuccess, setCopySuccess] = useState("");
   const [generatingPassword, setGeneratingPassword] = useState<boolean>(false);
   const [newpassword, setNewPassword] = useState<string>("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   const copyToClipboard = () => {
     navigator.clipboard
@@ -355,6 +370,7 @@ export default function EmployeeProfilePage({ params }: PageProps) {
       });
 
       setNewPassword(resposne.data.newPassword);
+      setShowNewPassword(false);
       setGeneratingPassword(false);
     } catch (error: any) {
       console.log(error, "Password error will be render here");
@@ -1391,75 +1407,114 @@ export default function EmployeeProfilePage({ params }: PageProps) {
             </div>
           )}
 
-          <Card className=" bg-background ">
-            <CardHeader className="flex flex-row items-center gap-4">
-              <Avatar className="h-14 w-14">
-                <AvatarImage src={user?.profilePic} alt={user?.name} />
-                <AvatarFallback>{user?.name.charAt(0)}</AvatarFallback>
-              </Avatar>
-              <div>
-                <CardTitle className="text-3xl font-bold line-clamp-1 ">
-                  {user?.name}
-                </CardTitle>
-                <p className="text-muted-foreground line-clamp-1">
-                  {user?.email}
-                </p>
-                {user?.employeeCode && (
-                  <p className="font-mono text-xs text-muted-foreground">
-                    {user.employeeCode}
+          <Card className="bg-background">
+            <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center">
+              <div className="flex min-w-0 items-center gap-4 lg:pr-6">
+                <Avatar className="h-16 w-16 shrink-0">
+                  <AvatarImage src={user?.profilePic} alt={user?.name} />
+                  <AvatarFallback>{user?.name?.charAt(0)}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <h2 className="text-2xl font-bold leading-tight line-clamp-1">
+                    {user?.name}
+                  </h2>
+                  <p className="text-sm text-muted-foreground line-clamp-1">
+                    {user?.email}
                   </p>
-                )}
-                <div className="relative w-full">
-                  <div>
-                    {newpassword && (
-                      <>
-                        <div className="w-full">
-                          <button
-                            className="absolute right-2 top-1/2 transform -translate-y-1/2  rounded px-2 py-1 "
-                            onClick={copyToClipboard}
-                          >
-                            <Copy size={12} />
-                          </button>
-                          <p className="text-xs text-green-700">
-                            {newpassword}
-                          </p>
-                        </div>
-                      </>
+                  {user?.employeeCode && (
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {user.employeeCode}
+                    </p>
+                  )}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {user?.role && (
+                      <Badge variant="secondary" className="text-xs">
+                        {user.role}
+                      </Badge>
+                    )}
+                    {user?.isVerified && (
+                      <Badge
+                        variant="outline"
+                        className="gap-1 border-green-500/30 bg-green-500/10 text-xs text-green-600"
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        Verified
+                      </Badge>
                     )}
                   </div>
                 </div>
               </div>
-              <div className="ml-auto flex flex-col gap-y-2">
-                <Badge variant="secondary">{user?.role}</Badge>
-                <div
-                  className=" h-8 w-20 border rounded-3xl flex items-center cursor-pointer relative"
-                  onClick={() => handleStatusChange(!isActive)}
-                >
-                  <motion.div
-                    className={`${
-                      isActive ? "bg-green-600" : "bg-red-600"
-                    } h-7 w-7 rounded-full flex items-center justify-center font-bold text-lg`}
-                    variants={statusVariants}
-                    initial={isActive ? "active" : "inactive"}
-                    animate={isActive ? "active" : "inactive"}
+
+              <div className="grid flex-1 grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-4 lg:border-t-0 lg:pt-0">
+                <HeaderStat
+                  icon={Briefcase}
+                  label="Experience"
+                  value={user?.experience}
+                />
+                <HeaderStat
+                  icon={Calendar}
+                  label="Joining Date"
+                  value={
+                    user?.dateOfJoining
+                      ? format(new Date(user.dateOfJoining), "dd/MMMM/yyyy")
+                      : ""
+                  }
+                />
+                <HeaderStat
+                  icon={User}
+                  label="Reporting Manager"
+                  value={
+                    (user as { reportingManager?: { name?: string } })
+                      ?.reportingManager?.name || ""
+                  }
+                />
+                <HeaderStat
+                  icon={Layers}
+                  label="Rental Type"
+                  value={formatEmployeeRentalTypeLabel(user?.rentalType)}
+                />
+              </div>
+
+              <div className="flex shrink-0 items-center gap-3 border-t pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                <div className="flex flex-col items-center gap-1">
+                  <div
+                    className="relative flex h-8 w-20 cursor-pointer items-center rounded-3xl border"
+                    onClick={() => handleStatusChange(!isActive)}
                   >
-                    {isActive ? "A" : "I"}
-                  </motion.div>
+                    <motion.div
+                      className={`${
+                        isActive ? "bg-green-600" : "bg-red-600"
+                      } flex h-7 w-7 items-center justify-center rounded-full text-lg font-bold`}
+                      variants={statusVariants}
+                      initial={isActive ? "active" : "inactive"}
+                      animate={isActive ? "active" : "inactive"}
+                    >
+                      {isActive ? "A" : "I"}
+                    </motion.div>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground">
+                    {isActive ? "Active" : "Inactive"}
+                  </span>
                 </div>
-                <div
-                  className=" h-8 w-20 border rounded-3xl flex items-center cursor-pointer relative"
-                  onClick={() => handleFeaturedChange(!isFeatured)}
-                >
-                  <motion.div
-                    className={`${
-                      isFeatured ? "bg-green-600" : "bg-red-600"
-                    } h-7 w-7 rounded-full flex items-center justify-center font-bold text-base`}
-                    variants={statusVariants}
-                    initial={isFeatured ? "active" : "inactive"}
-                    animate={isFeatured ? "active" : "inactive"}
+                <div className="flex flex-col items-center gap-1">
+                  <div
+                    className="relative flex h-8 w-20 cursor-pointer items-center rounded-3xl border"
+                    onClick={() => handleFeaturedChange(!isFeatured)}
                   >
-                    {isFeatured ? "F" : "NF"}
-                  </motion.div>
+                    <motion.div
+                      className={`${
+                        isFeatured ? "bg-green-600" : "bg-red-600"
+                      } flex h-7 w-7 items-center justify-center rounded-full text-base font-bold`}
+                      variants={statusVariants}
+                      initial={isFeatured ? "active" : "inactive"}
+                      animate={isFeatured ? "active" : "inactive"}
+                    >
+                      {isFeatured ? "F" : "NF"}
+                    </motion.div>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground">
+                    {isFeatured ? "Featured" : "Not featured"}
+                  </span>
                 </div>
                 <FeaturedProfileDialog
                   open={featuredDialogOpen}
@@ -1471,299 +1526,188 @@ export default function EmployeeProfilePage({ params }: PageProps) {
                   }}
                 />
               </div>
+            </div>
+          </Card>
+
+          {canSeeIntroduction && user?.description?.trim() ? (
+            <Card className="mt-6 bg-background">
+              <CardContent className="p-4">
+                <EmployeeIntroduction description={user.description} />
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <Card className="mt-6 bg-background">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-lg font-semibold">
+                <BookUser className="h-5 w-5" />
+                Employee Information
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-4 md:grid-cols-3">
-                <InfoItem icon={Flag} label="Name" value={user?.name} />
-                <InfoItem icon={User} label="Gender" value={user?.gender} />
-                <InfoItem
-                  icon={Flag}
-                  label="Nationality"
-                  value={user?.nationality}
-                />
-                <InfoItem icon={Flag} label="Country" value={user?.country} />
-                <InfoItem icon={Phone} label="Phone" value={user?.phone} />
-                <InfoItem icon={Home} label="Address" value={user?.address} />
-                <InfoItem
-                  icon={Languages}
-                  label="Spoken Language"
-                  value={user?.spokenLanguage}
-                />
-                <InfoItem
-                  icon={AtSign}
-                  label="Account Number"
-                  value={user?.accountNo}
-                />
-                <InfoItem icon={AtSign} label="IFSC Code" value={user?.ifsc} />
-                <InfoItem
-                  icon={ArrowUp01}
-                  label="Experience"
-                  value={user?.experience}
-                />
-                <InfoItem
-                  icon={BookUser}
-                  label="Adhar Number"
-                  value={user?.aadhar}
-                />
-                <InfoItem
-                  icon={ShieldPlus}
-                  label="Gender"
-                  value={user?.gender}
-                />
-                <InfoItem
-                  icon={Calendar}
-                  label="Joining Date"
-                  value={
-                    user?.dateOfJoining
-                      ? format(new Date(user.dateOfJoining), "dd/MMMM/yyyy")
-                      : ""
-                  }
-                />
-                <InfoItem
-                  icon={UserCheck}
-                  label="Reporting Manager"
-                  value={
-                    (user as { reportingManager?: { name?: string } })
-                      ?.reportingManager?.name ||
-                    ""
-                  }
-                />
-                <InfoItem icon={AtSign} label="Alias" value={user?.alias} />
-                <InfoItem
-                  icon={Building2}
-                  label="Rental Type"
-                  value={formatEmployeeRentalTypeLabel(user?.rentalType)}
-                />
-                <InfoItem
-                  icon={Globe}
-                  label="Verified"
-                  value={user?.isVerified ? "Yes" : "No"}
-                />
-                {user?.allotedArea != null &&
-                  (Array.isArray(user.allotedArea)
-                    ? user.allotedArea.length > 0
-                    : String(user.allotedArea).trim() !== "") && (
-                  <div className="flex items-start gap-3 rounded-lg border p-4 md:col-span-2">
-                    <div className="h-8 w-8 bg-secondary rounded-full flex items-center justify-center flex-shrink-0">
-                      <MapPin className="h-5 w-5 text-muted-foreground" />
-                    </div>
-                    <div className="flex flex-col gap-1.5 min-w-0">
-                      <p className="text-sm text-muted-foreground">Alloted areas</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(
-                          Array.isArray(user.allotedArea)
-                            ? user.allotedArea
-                            : [user.allotedArea]
-                        )
-                          .filter(Boolean)
-                          .map((area: string) => (
-                            <Badge
-                              key={area}
-                              variant="secondary"
-                              className="font-normal"
-                            >
-                              {area}
-                            </Badge>
-                          ))}
-                      </div>
-                    </div>
+              <Tabs value={infoTab} onValueChange={setInfoTab}>
+                <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-none border-b bg-transparent p-0">
+                  <TabsTrigger
+                    value="personal"
+                    className="flex-1 gap-2 py-2.5 text-base font-semibold rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:shadow-none sm:flex-none sm:px-6"
+                  >
+                    <User className="h-5 w-5 text-violet-500" />
+                    <span>Personal Information</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="contact"
+                    className="flex-1 gap-2 py-2.5 text-base font-semibold rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:shadow-none sm:flex-none sm:px-6"
+                  >
+                    <Phone className="h-5 w-5 text-sky-500" />
+                    <span>Contact Information</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="financial"
+                    className="flex-1 gap-2 py-2.5 text-base font-semibold rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:shadow-none sm:flex-none sm:px-6"
+                  >
+                    <ShieldPlus className="h-5 w-5 text-emerald-500" />
+                    <span>Financial &amp; Identity Information</span>
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="personal" className="mt-4">
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-3">
+                    <DetailField label="Name" value={user?.name} />
+                    <DetailField label="Gender" value={user?.gender} />
+                    <DetailField label="Nationality" value={user?.nationality} />
+                    <DetailField label="Country" value={user?.country} />
+                    <DetailField
+                      label="Spoken Language"
+                      value={user?.spokenLanguage}
+                    />
                   </div>
-                )}
-              </div>
+                </TabsContent>
+                <TabsContent value="contact" className="mt-4">
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-3">
+                    <DetailField label="Phone" value={user?.phone} />
+                    <DetailField label="Address" value={user?.address} />
+                    <DetailField label="Alias" value={user?.alias} />
+                    {user?.allotedArea != null &&
+                      (Array.isArray(user.allotedArea)
+                        ? user.allotedArea.length > 0
+                        : String(user.allotedArea).trim() !== "") && (
+                        <div className="sm:col-span-3 flex flex-col gap-1">
+                          <p className="text-xs text-muted-foreground">
+                            Alloted areas
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(Array.isArray(user.allotedArea)
+                              ? user.allotedArea
+                              : [user.allotedArea]
+                            )
+                              .filter(Boolean)
+                              .map((area: string) => (
+                                <Badge
+                                  key={area}
+                                  variant="secondary"
+                                  className="font-normal"
+                                >
+                                  {area}
+                                </Badge>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                  </div>
+                </TabsContent>
+                <TabsContent value="financial" className="mt-4">
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-3">
+                    <DetailField
+                      label="Account Number"
+                      value={user?.accountNo}
+                      sensitive
+                    />
+                    <DetailField label="IFSC Code" value={user?.ifsc} sensitive />
+                    <DetailField
+                      label="Adhar Number"
+                      value={user?.aadhar}
+                      sensitive
+                    />
+                  </div>
+                </TabsContent>
+              </Tabs>
             </CardContent>
           </Card>
 
-          {/* Warning Section */}
-          <Card className="mt-6 bg-background border-orange-500/20">
-            <CardHeader className="flex flex-row items-center justify-between pb-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-orange-500/10 flex items-center justify-center">
-                  <AlertTriangle className="h-5 w-5 text-orange-500" />
-                </div>
-                <div>
-                  <CardTitle className="text-xl font-semibold flex items-center gap-2">
-                    Employee Warnings
-                    {warnings?.length > 0 && (
-                      <Badge
-                        variant="secondary"
-                        className="bg-orange-500/10 text-orange-600 border-orange-500/30"
-                      >
-                        {warnings?.length}
-                      </Badge>
-                    )}
-                  </CardTitle>
-                  <p className="text-sm text-muted-foreground">
-                    Send formal warnings and view history
-                  </p>
-                </div>
-              </div>
-              <Dialog
-                open={warningDialogOpen}
-                onOpenChange={handleWarningDialogOpenChange}
-              >
-                <DialogTrigger asChild>
-                  <Button className="gap-2 bg-orange-500 hover:bg-orange-600">
-                    <Plus className="h-4 w-4" />
-                    Send Warning
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-lg">
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                      <AlertTriangle className="h-5 w-5 text-orange-500" />
-                      Send Formal Warning
-                    </DialogTitle>
-                  </DialogHeader>
-                  <div className="grid gap-4 py-4">
-                    <div className="grid gap-2">
-                      <Label htmlFor="warningType">Warning Type *</Label>
-                      <Select
-                        value={newWarning.warningType}
-                        onValueChange={(value: WarningType) =>
-                          setNewWarning({ ...newWarning, warningType: value })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select warning type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(WARNING_TYPE_CONFIG).map(
-                            ([key, config]) => (
-                              <SelectItem key={key} value={key}>
-                                <span className="flex items-center gap-2">
-                                  <ConfigIcon icon={config.icon} />
-                                  {config.label}
-                                </span>
-                              </SelectItem>
-                            )
-                          )}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="grid gap-2">
-                      <Label htmlFor="department">Department *</Label>
-                      <Input
-                        id="department"
-                        placeholder="e.g., Sales, HR, Development"
-                        value={newWarning.department}
-                        onChange={(e) =>
-                          setNewWarning({
-                            ...newWarning,
-                            department: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div className="grid gap-2">
-                      <Label htmlFor="reportingManager">
-                        Reporting Manager *
-                      </Label>
-                      <Input
-                        id="reportingManager"
-                        placeholder="Manager name"
-                        value={newWarning.reportingManager}
-                        onChange={(e) =>
-                          setNewWarning({
-                            ...newWarning,
-                            reportingManager: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div className="grid gap-2">
-                      <Label htmlFor="date">
-                        Acknowledgement/Meeting Date *
-                      </Label>
-                      <Input
-                        id="date"
-                        type="date"
-                        value={newWarning.date}
-                        onChange={(e) =>
-                          setNewWarning({ ...newWarning, date: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    <div className="grid gap-2">
-                      <Label htmlFor="notes">Additional Notes</Label>
-                      <Textarea
-                        id="notes"
-                        placeholder="Any additional notes or context..."
-                        value={newWarning.notes}
-                        onChange={(e) =>
-                          setNewWarning({ ...newWarning, notes: e.target.value })
-                        }
-                        rows={3}
-                      />
-                    </div>
-
-                    <div className="flex items-center space-x-2 pt-2">
-                      <Checkbox
-                        id="sendEmail"
-                        checked={newWarning.sendEmail}
-                        onCheckedChange={(checked) =>
-                          setNewWarning({
-                            ...newWarning,
-                            sendEmail: checked as boolean,
-                          })
-                        }
-                      />
-                      <label
-                        htmlFor="sendEmail"
-                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 flex items-center gap-2"
-                      >
-                        <Mail className="h-4 w-4" />
-                        Send warning email to {user?.email}
-                      </label>
-                    </div>
-                  </div>
-                  <DialogFooter className="gap-2 sm:gap-0">
-                    <DialogClose asChild>
-                      <Button type="button" variant="outline">
-                        Cancel
-                      </Button>
-                    </DialogClose>
-                    <Button
-                      onClick={handleSendWarning}
-                      disabled={sendingWarning}
-                      className="bg-orange-500 hover:bg-orange-600"
-                    >
-                      {sendingWarning ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                          Sending...
-                        </>
-                      ) : (
-                        <>
-                          <Mail className="h-4 w-4 mr-2" />
-                          Send Warning
-                        </>
-                      )}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+          {/* Employee Records (Warnings / PIPs / Appreciations) */}
+          <Card className="mt-6 bg-background">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+              <CardTitle className="flex items-center gap-2 text-lg font-semibold">
+                <FileText className="h-5 w-5" />
+                Employee Records
+              </CardTitle>
+              {recordsTab === "warnings" && (
+                <Button
+                  size="sm"
+                  className="gap-2 bg-orange-500 hover:bg-orange-600"
+                  onClick={() => handleWarningDialogOpenChange(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Send Warning
+                </Button>
+              )}
+              {recordsTab === "pips" && (
+                <Button
+                  size="sm"
+                  className="gap-2 bg-blue-500 hover:bg-blue-600"
+                  onClick={() => setPipDialogOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Issue PIP
+                </Button>
+              )}
+              {recordsTab === "appreciations" && (
+                <Button
+                  size="sm"
+                  className="gap-2 bg-green-500 hover:bg-green-600"
+                  onClick={() => setAppreciationDialogOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Send Appreciation
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
+              <Tabs value={recordsTab} onValueChange={setRecordsTab}>
+                <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-none border-b bg-transparent p-0">
+                  <TabsTrigger
+                    value="warnings"
+                    className="flex-1 gap-2 py-2.5 text-base font-semibold rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:shadow-none sm:flex-none sm:px-6"
+                  >
+                    <AlertTriangle className="h-5 w-5 text-amber-500" />
+                    <span>Warnings ({warnings?.length ?? 0})</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="pips"
+                    className="flex-1 gap-2 py-2.5 text-base font-semibold rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:shadow-none sm:flex-none sm:px-6"
+                  >
+                    <TrendingUp className="h-5 w-5 text-blue-500" />
+                    <span>Performance Improvement Plans ({pips?.length ?? 0})</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="appreciations"
+                    className="flex-1 gap-2 py-2.5 text-base font-semibold rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:shadow-none sm:flex-none sm:px-6"
+                  >
+                    <Trophy className="h-5 w-5 text-green-500" />
+                    <span>Appreciations ({appreciations?.length ?? 0})</span>
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="warnings" className="mt-4">
               <AnimatePresence mode="popLayout">
                 {warnings?.length === 0 ? (
                   <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="text-center py-12 text-muted-foreground"
-                  >
-                    <div className="h-16 w-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
-                      <AlertTriangle className="h-8 w-8 opacity-40" />
-                    </div>
-                    <p className="font-medium">No warnings issued</p>
-                    <p className="text-sm mt-1">
-                      This employee has a clean record
-                    </p>
-                  </motion.div>
+ initial={{ opacity: 0 }}
+ animate={{ opacity: 1 }}
+ exit={{ opacity: 0 }}
+ className="flex items-center gap-2 rounded-md border border-dashed px-3 py-3 text-sm text-muted-foreground"
+>
+<AlertTriangle className="h-4 w-4 opacity-60" />
+No warnings issued
+</motion.div>
                 ) : (
                   <div className="space-y-3">
                     {warnings.map((warning, index) => (
@@ -1895,216 +1839,19 @@ export default function EmployeeProfilePage({ params }: PageProps) {
                   </div>
                 )}
               </AnimatePresence>
-            </CardContent>
-          </Card>
-
-          {/* PIP Section */}
-          <Card className="mt-6 bg-background border-blue-500/20">
-            <CardHeader className="flex flex-row items-center justify-between pb-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-blue-500/10 flex items-center justify-center">
-                  <TrendingUp className="h-5 w-5 text-blue-500" />
-                </div>
-                <div>
-                  <CardTitle className="text-xl font-semibold flex items-center gap-2">
-                    Performance Improvement Plans
-                    {pips?.length > 0 && (
-                      <Badge
-                        variant="secondary"
-                        className="bg-blue-500/10 text-blue-600 border-blue-500/30"
-                      >
-                        {pips?.length}
-                      </Badge>
-                    )}
-                  </CardTitle>
-                  <p className="text-sm text-muted-foreground">
-                    Issue PIP notices and track progress
-                  </p>
-                </div>
-              </div>
-              <Dialog open={pipDialogOpen} onOpenChange={setPipDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button className="gap-2 bg-blue-500 hover:bg-blue-600">
-                    <Plus className="h-4 w-4" />
-                    Issue PIP
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                      <TrendingUp className="h-5 w-5 text-blue-500" />
-                      Issue Performance Improvement Plan
-                    </DialogTitle>
-                  </DialogHeader>
-                  <div className="grid gap-4 py-4">
-                    <div className="grid gap-2">
-                      <Label htmlFor="pipLevel">PIP Level *</Label>
-                      <Select
-                        value={newPIP.pipLevel}
-                        onValueChange={(value: PIPLevel) =>
-                          setNewPIP({ ...newPIP, pipLevel: value })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select PIP level" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(PIP_LEVEL_CONFIG).map(([key, config]) => (
-                            <SelectItem key={key} value={key}>
-                              <span className="flex items-center gap-2">
-                                <ConfigIcon icon={config.icon} />
-                                {config.label}
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="grid gap-2">
-                        <Label htmlFor="startDate">Start Date *</Label>
-                        <Input
-                          id="startDate"
-                          type="date"
-                          value={newPIP.startDate}
-                          onChange={(e) =>
-                            setNewPIP({ ...newPIP, startDate: e.target.value })
-                          }
-                        />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="endDate">End Date *</Label>
-                        <Input
-                          id="endDate"
-                          type="date"
-                          value={newPIP.endDate}
-                          onChange={(e) =>
-                            setNewPIP({ ...newPIP, endDate: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid gap-2">
-                      <div className="flex items-center justify-between">
-                        <Label>Concerns / Issues *</Label>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={addConcern}
-                          className="h-7 text-xs"
-                        >
-                          <Plus className="h-3 w-3 mr-1" />
-                          Add
-                        </Button>
-                      </div>
-                      {newPIP.concerns.map((concern, index) => (
-                        <div key={index} className="flex gap-2">
-                          <Input
-                            placeholder={`Concern ${index + 1}`}
-                            value={concern}
-                            onChange={(e) => updateConcern(index, e.target.value)}
-                          />
-                          {newPIP.concerns.length > 1 && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => removeConcern(index)}
-                              className="shrink-0 h-10 w-10 text-red-500 hover:text-red-600"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="grid gap-2">
-                      <Label htmlFor="pipNotes">Additional Notes</Label>
-                      <Textarea
-                        id="pipNotes"
-                        placeholder="Any additional notes or context..."
-                        value={newPIP.notes}
-                        onChange={(e) =>
-                          setNewPIP({ ...newPIP, notes: e.target.value })
-                        }
-                        rows={3}
-                      />
-                    </div>
-
-                    <div className="flex items-center space-x-2 pt-2">
-                      <Checkbox
-                        id="sendPIPEmail"
-                        checked={newPIP.sendEmail}
-                        onCheckedChange={(checked) =>
-                          setNewPIP({ ...newPIP, sendEmail: checked as boolean })
-                        }
-                      />
-                      <label
-                        htmlFor="sendPIPEmail"
-                        className="text-sm font-medium leading-none flex items-center gap-2"
-                      >
-                        <Mail className="h-4 w-4" />
-                        Send PIP email to {user?.email}
-                      </label>
-                    </div>
-                  </div>
-                  <DialogFooter className="gap-2 sm:gap-0">
-                    <DialogClose asChild>
-                      <Button type="button" variant="outline">
-                        Cancel
-                      </Button>
-                    </DialogClose>
-                    <Button
-                      onClick={requestPipIssue}
-                      disabled={sendingPIP}
-                      className="bg-blue-500 hover:bg-blue-600"
-                    >
-                      {sendingPIP ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                          Sending...
-                        </>
-                      ) : (
-                        <>
-                          <Mail className="h-4 w-4 mr-2" />
-                          Issue PIP
-                        </>
-                      )}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-              <PipIssueConfirmationDialog
-                open={pipIssueConfirmationOpen}
-                employeeName={user?.name ?? ""}
-                onOpenChange={setPipIssueConfirmationOpen}
-                onConfirm={() => {
-                  setPipIssueConfirmationOpen(false);
-                  void handleSendPIP();
-                }}
-              />
-            </CardHeader>
-            <CardContent>
+                </TabsContent>
+                <TabsContent value="pips" className="mt-4">
               <AnimatePresence mode="popLayout">
                 {pips?.length === 0 ? (
                   <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="text-center py-12 text-muted-foreground"
-                  >
-                    <div className="h-16 w-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
-                      <TrendingUp className="h-8 w-8 opacity-40" />
-                    </div>
-                    <p className="font-medium">No PIPs issued</p>
-                    <p className="text-sm mt-1">
-                      No performance improvement plans on record
-                    </p>
-                  </motion.div>
+ initial={{ opacity: 0 }}
+ animate={{ opacity: 1 }}
+ exit={{ opacity: 0 }}
+ className="flex items-center gap-2 rounded-md border border-dashed px-3 py-3 text-sm text-muted-foreground"
+>
+<TrendingUp className="h-4 w-4 opacity-60" />
+No performance improvement plans
+</motion.div>
                 ) : (
                   <div className="space-y-3">
                     {pips?.map((pip, index) => (
@@ -2303,160 +2050,19 @@ export default function EmployeeProfilePage({ params }: PageProps) {
                   </div>
                 )}
               </AnimatePresence>
-            </CardContent>
-          </Card>
-
-          {/* Appreciation Section */}
-          <Card className="mt-6 bg-background border-green-500/20">
-            <CardHeader className="flex flex-row items-center justify-between pb-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-green-500/10 flex items-center justify-center">
-                  <Award className="h-5 w-5 text-green-500" />
-                </div>
-                <div>
-                  <CardTitle className="text-xl font-semibold flex items-center gap-2">
-                    Employee Appreciations
-                    {appreciations?.length > 0 && (
-                      <Badge
-                        variant="secondary"
-                        className="bg-green-500/10 text-green-600 border-green-500/30"
-                      >
-                        {appreciations?.length}
-                      </Badge>
-                    )}
-                  </CardTitle>
-                  <p className="text-sm text-muted-foreground">
-                    Send appreciation emails and view history
-                  </p>
-                </div>
-              </div>
-              <Dialog
-                open={appreciationDialogOpen}
-                onOpenChange={setAppreciationDialogOpen}
-              >
-                <DialogTrigger asChild>
-                  <Button className="gap-2 bg-green-500 hover:bg-green-600">
-                    <Plus className="h-4 w-4" />
-                    Send Appreciation
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-lg">
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                      <Award className="h-5 w-5 text-green-500" />
-                      Send Appreciation
-                    </DialogTitle>
-                  </DialogHeader>
-                  <div className="grid gap-4 py-4">
-                    <div className="grid gap-2">
-                      <Label htmlFor="appreciationType">Appreciation Type *</Label>
-                      <Select
-                        value={newAppreciation.appreciationType}
-                        onValueChange={(value: AppreciationType) =>
-                          setNewAppreciation({
-                            ...newAppreciation,
-                            appreciationType: value,
-                          })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select appreciation type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(APPRECIATION_TYPE_CONFIG).map(
-                            ([key, config]) => (
-                              <SelectItem key={key} value={key}>
-                                <span className="flex items-center gap-2">
-                                  <ConfigIcon icon={config.icon} />
-                                  {config.label}
-                                </span>
-                              </SelectItem>
-                            )
-                          )}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="grid gap-2">
-                      <Label htmlFor="appreciationNotes">Additional Notes</Label>
-                      <Textarea
-                        id="appreciationNotes"
-                        placeholder="Any additional notes or context..."
-                        value={newAppreciation.notes}
-                        onChange={(e) =>
-                          setNewAppreciation({
-                            ...newAppreciation,
-                            notes: e.target.value,
-                          })
-                        }
-                        rows={3}
-                      />
-                    </div>
-
-                    <div className="flex items-center space-x-2 pt-2">
-                      <Checkbox
-                        id="sendAppreciationEmail"
-                        checked={newAppreciation.sendEmail}
-                        onCheckedChange={(checked) =>
-                          setNewAppreciation({
-                            ...newAppreciation,
-                            sendEmail: checked as boolean,
-                          })
-                        }
-                      />
-                      <label
-                        htmlFor="sendAppreciationEmail"
-                        className="text-sm font-medium leading-none flex items-center gap-2"
-                      >
-                        <Mail className="h-4 w-4" />
-                        Send appreciation email to {user?.email}
-                      </label>
-                    </div>
-                  </div>
-                  <DialogFooter className="gap-2 sm:gap-0">
-                    <DialogClose asChild>
-                      <Button type="button" variant="outline">
-                        Cancel
-                      </Button>
-                    </DialogClose>
-                    <Button
-                      onClick={handleSendAppreciation}
-                      disabled={sendingAppreciation}
-                      className="bg-green-500 hover:bg-green-600"
-                    >
-                      {sendingAppreciation ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                          Sending...
-                        </>
-                      ) : (
-                        <>
-                          <Mail className="h-4 w-4 mr-2" />
-                          Send Appreciation
-                        </>
-                      )}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            </CardHeader>
-            <CardContent>
+                </TabsContent>
+                <TabsContent value="appreciations" className="mt-4">
               <AnimatePresence mode="popLayout">
                 {appreciations?.length === 0 ? (
                   <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="text-center py-12 text-muted-foreground"
-                  >
-                    <div className="h-16 w-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
-                      <Award className="h-8 w-8 opacity-40" />
-                    </div>
-                    <p className="font-medium">No appreciations sent</p>
-                    <p className="text-sm mt-1">
-                      No appreciation emails on record
-                    </p>
-                  </motion.div>
+ initial={{ opacity: 0 }}
+ animate={{ opacity: 1 }}
+ exit={{ opacity: 0 }}
+ className="flex items-center gap-2 rounded-md border border-dashed px-3 py-3 text-sm text-muted-foreground"
+>
+<Award className="h-4 w-4 opacity-60" />
+No appreciations recorded
+</motion.div>
                 ) : (
                   <div className="space-y-3">
                     {appreciations?.map((appreciation, index) => (
@@ -2589,22 +2195,74 @@ export default function EmployeeProfilePage({ params }: PageProps) {
                   </div>
                 )}
               </AnimatePresence>
+                </TabsContent>
+              </Tabs>
             </CardContent>
           </Card>
 
-          <AlertDialog open={open} onOpenChange={setOpen}>
-            <AlertDialogTrigger asChild>
-              <Button className="sm:w-2/6 w-full mt-4">
+          {/* Account Access */}
+          <Card className="mt-6 bg-background">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+              <CardTitle className="flex items-center gap-2 text-lg font-semibold">
+                <KeyRound className="h-5 w-5" />
+                Account Access
+              </CardTitle>
+              <Button
+                size="sm"
+                className="gap-2"
+                disabled={generatingPassword}
+                onClick={() => setOpen(true)}
+              >
                 {generatingPassword ? (
-                  <div className="flex items-center gap-x-1">
-                    Generating... <Loader2 className="animate-spin" size={18} />
-                  </div>
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating...
+                  </>
                 ) : (
-                  "Generate Password"
+                  <>
+                    <KeyRound className="h-4 w-4" />
+                    Generate Password
+                  </>
                 )}
               </Button>
-            </AlertDialogTrigger>
+            </CardHeader>
+            {newpassword && (
+              <CardContent>
+                <div className="flex flex-col gap-1 border-t pt-4">
+                  <p className="text-xs text-muted-foreground">New password</p>
+                  <div className="flex items-center gap-2">
+                    <p className="break-all font-mono text-sm font-semibold text-green-700">
+                      {showNewPassword
+                        ? newpassword
+                        : "•".repeat(Math.min(newpassword.length, 12))}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                      aria-label={showNewPassword ? "Hide password" : "Show password"}
+                    >
+                      {showNewPassword ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={copyToClipboard}
+                      className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                      aria-label="Copy password"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </CardContent>
+            )}
+          </Card>
 
+          <AlertDialog open={open} onOpenChange={setOpen}>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Confirm Password Generation</AlertDialogTitle>
@@ -2622,6 +2280,413 @@ export default function EmployeeProfilePage({ params }: PageProps) {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+
+          {/* Record dialogs */}
+              <Dialog
+                open={warningDialogOpen}
+                onOpenChange={handleWarningDialogOpenChange}
+              >
+                <DialogContent className="sm:max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <AlertTriangle className="h-5 w-5 text-orange-500" />
+                      Send Formal Warning
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="warningType">Warning Type *</Label>
+                      <Select
+                        value={newWarning.warningType}
+                        onValueChange={(value: WarningType) =>
+                          setNewWarning({ ...newWarning, warningType: value })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select warning type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(WARNING_TYPE_CONFIG).map(
+                            ([key, config]) => (
+                              <SelectItem key={key} value={key}>
+                                <span className="flex items-center gap-2">
+                                  <ConfigIcon icon={config.icon} />
+                                  {config.label}
+                                </span>
+                              </SelectItem>
+                            )
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="department">Department *</Label>
+                      <Input
+                        id="department"
+                        placeholder="e.g., Sales, HR, Development"
+                        value={newWarning.department}
+                        onChange={(e) =>
+                          setNewWarning({
+                            ...newWarning,
+                            department: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="reportingManager">
+                        Reporting Manager *
+                      </Label>
+                      <Input
+                        id="reportingManager"
+                        placeholder="Manager name"
+                        value={newWarning.reportingManager}
+                        onChange={(e) =>
+                          setNewWarning({
+                            ...newWarning,
+                            reportingManager: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="date">
+                        Acknowledgement/Meeting Date *
+                      </Label>
+                      <Input
+                        id="date"
+                        type="date"
+                        value={newWarning.date}
+                        onChange={(e) =>
+                          setNewWarning({ ...newWarning, date: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="notes">Additional Notes</Label>
+                      <Textarea
+                        id="notes"
+                        placeholder="Any additional notes or context..."
+                        value={newWarning.notes}
+                        onChange={(e) =>
+                          setNewWarning({ ...newWarning, notes: e.target.value })
+                        }
+                        rows={3}
+                      />
+                    </div>
+
+                    <div className="flex items-center space-x-2 pt-2">
+                      <Checkbox
+                        id="sendEmail"
+                        checked={newWarning.sendEmail}
+                        onCheckedChange={(checked) =>
+                          setNewWarning({
+                            ...newWarning,
+                            sendEmail: checked as boolean,
+                          })
+                        }
+                      />
+                      <label
+                        htmlFor="sendEmail"
+                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 flex items-center gap-2"
+                      >
+                        <Mail className="h-4 w-4" />
+                        Send warning email to {user?.email}
+                      </label>
+                    </div>
+                  </div>
+                  <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogClose asChild>
+                      <Button type="button" variant="outline">
+                        Cancel
+                      </Button>
+                    </DialogClose>
+                    <Button
+                      onClick={handleSendWarning}
+                      disabled={sendingWarning}
+                      className="bg-orange-500 hover:bg-orange-600"
+                    >
+                      {sendingWarning ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                          Sending...
+                        </>
+                      ) : (
+                        <>
+                          <Mail className="h-4 w-4 mr-2" />
+                          Send Warning
+                        </>
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+              <Dialog open={pipDialogOpen} onOpenChange={setPipDialogOpen}>
+                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <TrendingUp className="h-5 w-5 text-blue-500" />
+                      Issue Performance Improvement Plan
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="pipLevel">PIP Level *</Label>
+                      <Select
+                        value={newPIP.pipLevel}
+                        onValueChange={(value: PIPLevel) =>
+                          setNewPIP({ ...newPIP, pipLevel: value })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select PIP level" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(PIP_LEVEL_CONFIG).map(([key, config]) => (
+                            <SelectItem key={key} value={key}>
+                              <span className="flex items-center gap-2">
+                                <ConfigIcon icon={config.icon} />
+                                {config.label}
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="startDate">Start Date *</Label>
+                        <Input
+                          id="startDate"
+                          type="date"
+                          value={newPIP.startDate}
+                          onChange={(e) =>
+                            setNewPIP({ ...newPIP, startDate: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="endDate">End Date *</Label>
+                        <Input
+                          id="endDate"
+                          type="date"
+                          value={newPIP.endDate}
+                          onChange={(e) =>
+                            setNewPIP({ ...newPIP, endDate: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2">
+                      <div className="flex items-center justify-between">
+                        <Label>Concerns / Issues *</Label>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={addConcern}
+                          className="h-7 text-xs"
+                        >
+                          <Plus className="h-3 w-3 mr-1" />
+                          Add
+                        </Button>
+                      </div>
+                      {newPIP.concerns.map((concern, index) => (
+                        <div key={index} className="flex gap-2">
+                          <Input
+                            placeholder={`Concern ${index + 1}`}
+                            value={concern}
+                            onChange={(e) => updateConcern(index, e.target.value)}
+                          />
+                          {newPIP.concerns.length > 1 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => removeConcern(index)}
+                              className="shrink-0 h-10 w-10 text-red-500 hover:text-red-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="pipNotes">Additional Notes</Label>
+                      <Textarea
+                        id="pipNotes"
+                        placeholder="Any additional notes or context..."
+                        value={newPIP.notes}
+                        onChange={(e) =>
+                          setNewPIP({ ...newPIP, notes: e.target.value })
+                        }
+                        rows={3}
+                      />
+                    </div>
+
+                    <div className="flex items-center space-x-2 pt-2">
+                      <Checkbox
+                        id="sendPIPEmail"
+                        checked={newPIP.sendEmail}
+                        onCheckedChange={(checked) =>
+                          setNewPIP({ ...newPIP, sendEmail: checked as boolean })
+                        }
+                      />
+                      <label
+                        htmlFor="sendPIPEmail"
+                        className="text-sm font-medium leading-none flex items-center gap-2"
+                      >
+                        <Mail className="h-4 w-4" />
+                        Send PIP email to {user?.email}
+                      </label>
+                    </div>
+                  </div>
+                  <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogClose asChild>
+                      <Button type="button" variant="outline">
+                        Cancel
+                      </Button>
+                    </DialogClose>
+                    <Button
+                      onClick={requestPipIssue}
+                      disabled={sendingPIP}
+                      className="bg-blue-500 hover:bg-blue-600"
+                    >
+                      {sendingPIP ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                          Sending...
+                        </>
+                      ) : (
+                        <>
+                          <Mail className="h-4 w-4 mr-2" />
+                          Issue PIP
+                        </>
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+              <PipIssueConfirmationDialog
+                open={pipIssueConfirmationOpen}
+                employeeName={user?.name ?? ""}
+                onOpenChange={setPipIssueConfirmationOpen}
+                onConfirm={() => {
+                  setPipIssueConfirmationOpen(false);
+                  void handleSendPIP();
+                }}
+              />
+              <Dialog
+                open={appreciationDialogOpen}
+                onOpenChange={setAppreciationDialogOpen}
+              >
+                <DialogContent className="sm:max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <Award className="h-5 w-5 text-green-500" />
+                      Send Appreciation
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="appreciationType">Appreciation Type *</Label>
+                      <Select
+                        value={newAppreciation.appreciationType}
+                        onValueChange={(value: AppreciationType) =>
+                          setNewAppreciation({
+                            ...newAppreciation,
+                            appreciationType: value,
+                          })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select appreciation type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(APPRECIATION_TYPE_CONFIG).map(
+                            ([key, config]) => (
+                              <SelectItem key={key} value={key}>
+                                <span className="flex items-center gap-2">
+                                  <ConfigIcon icon={config.icon} />
+                                  {config.label}
+                                </span>
+                              </SelectItem>
+                            )
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="appreciationNotes">Additional Notes</Label>
+                      <Textarea
+                        id="appreciationNotes"
+                        placeholder="Any additional notes or context..."
+                        value={newAppreciation.notes}
+                        onChange={(e) =>
+                          setNewAppreciation({
+                            ...newAppreciation,
+                            notes: e.target.value,
+                          })
+                        }
+                        rows={3}
+                      />
+                    </div>
+
+                    <div className="flex items-center space-x-2 pt-2">
+                      <Checkbox
+                        id="sendAppreciationEmail"
+                        checked={newAppreciation.sendEmail}
+                        onCheckedChange={(checked) =>
+                          setNewAppreciation({
+                            ...newAppreciation,
+                            sendEmail: checked as boolean,
+                          })
+                        }
+                      />
+                      <label
+                        htmlFor="sendAppreciationEmail"
+                        className="text-sm font-medium leading-none flex items-center gap-2"
+                      >
+                        <Mail className="h-4 w-4" />
+                        Send appreciation email to {user?.email}
+                      </label>
+                    </div>
+                  </div>
+                  <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogClose asChild>
+                      <Button type="button" variant="outline">
+                        Cancel
+                      </Button>
+                    </DialogClose>
+                    <Button
+                      onClick={handleSendAppreciation}
+                      disabled={sendingAppreciation}
+                      className="bg-green-500 hover:bg-green-600"
+                    >
+                      {sendingAppreciation ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                          Sending...
+                        </>
+                      ) : (
+                        <>
+                          <Mail className="h-4 w-4 mr-2" />
+                          Send Appreciation
+                        </>
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
         </div>
       )}
 
@@ -2796,6 +2861,63 @@ interface InfoItemProps {
   icon: LucideIcon;
   label: string;
   value: string | number | undefined;
+}
+
+function HeaderStat({ icon: Icon, label, value }: InfoItemProps) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 sm:border-l sm:pl-4 first:sm:border-l-0 first:sm:pl-0">
+      <Icon className="h-4 w-4 text-muted-foreground" />
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="truncate text-sm font-semibold">{value || "—"}</p>
+    </div>
+  );
+}
+
+function maskValue(value: string) {
+  const visible = 4;
+  if (value.length <= visible) return "•".repeat(value.length);
+  return "•".repeat(Math.min(value.length - visible, 8)) + value.slice(-visible);
+}
+
+function DetailField({
+  label,
+  value,
+  sensitive = false,
+}: {
+  label: string;
+  value: string | number | undefined | null;
+  sensitive?: boolean;
+}) {
+  const [revealed, setRevealed] = React.useState(false);
+  const text = value === undefined || value === null ? "" : String(value);
+  const hasValue = text.trim() !== "";
+  const canMask = sensitive && hasValue;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="flex items-center gap-1.5">
+        <p className="break-words text-sm font-semibold">
+          {!hasValue ? "—" : canMask && !revealed ? maskValue(text) : text}
+        </p>
+        {canMask && (
+          <button
+            type="button"
+            onClick={() => setRevealed((r) => !r)}
+            className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+            aria-label={revealed ? `Hide ${label}` : `Show ${label}`}
+            title={revealed ? "Hide" : "Show"}
+          >
+            {revealed ? (
+              <EyeOff className="h-3.5 w-3.5" />
+            ) : (
+              <Eye className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function InfoItem({ icon: Icon, label, value }: InfoItemProps) {

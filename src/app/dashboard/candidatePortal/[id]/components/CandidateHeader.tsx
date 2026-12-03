@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Download, Linkedin, Globe } from "lucide-react";
+import { ArrowLeft, Briefcase, Download, Linkedin, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProfilePhotoPopup } from "@/components/profile-photo-popup";
+import { employeePath } from "@/features/people/navigation";
 import { Candidate } from "../types";
 import {
   formatEmploymentType,
@@ -188,6 +189,14 @@ export function CandidateHeader({
 
           <div className="flex flex-wrap items-center gap-2">
             {trailing}
+            {candidate.employeeId ? (
+              <Button asChild variant="outline" className="h-8 gap-1.5 bg-white px-2.5 text-sm dark:bg-[#2c2c2e]">
+                <Link href={employeePath(String(candidate.employeeId))}>
+                  <Briefcase className="h-4 w-4" aria-hidden />
+                  Employee actions
+                </Link>
+              </Button>
+            ) : null}
             <Button asChild variant="outline" className="h-8 gap-1.5 bg-white px-2.5 text-sm dark:bg-[#2c2c2e]">
               <a href={candidate.resumeUrl} download target="_blank" rel="noopener noreferrer">
                 <Download className="h-4 w-4" aria-hidden />

@@ -17,7 +17,10 @@ import {
   updateEmployeeGrossSalary,
 } from "@/modules/finance/services/salary.service";
 import { JobIdentityError, resolveJobIdentity } from "@/lib/departments/jobIdentity";
-import { missingFeaturedFields } from "@/lib/employee/featuredProfile";
+import {
+  featuredDescriptionError,
+  missingFeaturedFields,
+} from "@/lib/employee/featuredProfile";
 import { assertValidReportingManager } from "@/lib/employee/reportingManager";
 
 connectDb();
@@ -258,10 +261,17 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
         description: updateData.description ?? current.description,
       });
       if (missingFields.length > 0) {
+        const description =
+          updateData.description ?? current.description ?? "";
+        const descriptionError = missingFields.includes("description")
+          ? featuredDescriptionError(description)
+          : null;
         return NextResponse.json(
           {
             error:
-              "Fill name, position, department, and description before featuring this employee.",
+              descriptionError && missingFields.length === 1
+                ? descriptionError
+                : "Fill name, position, department, and a 15–100 character description before featuring this employee.",
             missingFields,
           },
           { status: 400 },

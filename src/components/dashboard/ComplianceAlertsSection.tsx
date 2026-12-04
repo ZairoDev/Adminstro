@@ -30,6 +30,7 @@ type ComplianceAlertRow = {
   periodLabel: string;
   required: number;
   actual: number;
+  notRelevant?: number;
 };
 
 type ScoredGap = {
@@ -99,6 +100,7 @@ function rankPeople(alerts: ComplianceAlertRow[]): RankedPerson[] {
             kind: alert.kind,
             actual: alert.actual,
             required: alert.required,
+            notRelevant: alert.notRelevant,
           }),
         };
       })

@@ -11,6 +11,7 @@ import { getDataFromToken } from "@/util/getDataFromToken";
 import { enforceOwnerSheetRentalTypeAccess } from "@/lib/enforceEmployeeRentalType";
 import { collaboratorOwnerWriteForbidden } from "@/util/collaboratorOwnerAccess";
 import { ownerAddedByFromToken } from "@/lib/owner-sheet/added-by";
+import { decideOwnerQuota } from "@/lib/owner-sheet/judge-owner-quota";
 import {
   normalizeOwnerSheetCityName,
   resolveDefaultOwnerRowLocation,
@@ -95,6 +96,11 @@ export async function POST(req: NextRequest) {
       area: body.area as string | undefined,
     };
 
+    const quota = await decideOwnerQuota({
+      employeeId: String(token.id ?? ""),
+      price: body.price,
+    });
+
     const data = await unregisteredOwnerShortTerm.create({
       name: body.name,
       phoneNumber: normalizeOwnerPhoneInput(String(body.phoneNumber ?? "")),
@@ -112,6 +118,7 @@ export async function POST(req: NextRequest) {
       geoAddressVerified:
         body.geoAddressVerified === "Verified" ? "Verified" : "None",
       propertyFloor: normalizePropertyFloorInput(body.propertyFloor),
+      quotaRelevant: quota.quotaRelevant,
       ...ownerAddedByFromToken(token),
     });
 

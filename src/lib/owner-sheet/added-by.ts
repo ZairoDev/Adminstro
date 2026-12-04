@@ -2,6 +2,7 @@ const PROTECTED_OWNER_SHEET_FIELDS = new Set([
   "addedByEmployeeId",
   "addedByName",
   "addedByEmail",
+  "quotaRelevant",
   "_id",
   "createdAt",
   "updatedAt",

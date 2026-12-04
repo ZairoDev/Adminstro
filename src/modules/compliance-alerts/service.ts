@@ -23,6 +23,7 @@ export type ComplianceAlertDraft = {
   periodEnd: string;
   required: number;
   actual: number;
+  notRelevant?: number;
   title: string;
   message: string;
   dedupeKey: string;
@@ -42,6 +43,7 @@ export type ComplianceAlertView = {
   periodLabel: string;
   required: number;
   actual: number;
+  notRelevant: number;
   emailSent: boolean;
   createdAt: string;
 };
@@ -70,6 +72,7 @@ function toView(row: ComplianceAlertDoc): ComplianceAlertView {
     periodLabel: formatCompliancePeriod(row.periodStart, row.periodEnd),
     required: row.required,
     actual: row.actual,
+    notRelevant: row.notRelevant ?? 0,
     emailSent: Boolean(row.emailSentAt),
     createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
   };

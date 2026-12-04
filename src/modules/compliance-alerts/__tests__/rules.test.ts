@@ -217,4 +217,28 @@ describe("compliance email copy", () => {
     expect(letter.startsWith("Dear Asha Rao,")).toBe(true);
     expect(letter.endsWith("Regards,\nAdminstro")).toBe(true);
   });
+
+  it("says how many added owners do not match the leads, without any amounts", () => {
+    const copy = complianceCopy({
+      kind: "owners",
+      periodStart: "2026-12-03",
+      periodEnd: "2026-12-03",
+      required: OWNERS_PER_DAY,
+      actual: 2,
+      notRelevant: 3,
+    });
+    expect(copy.message).toBe(
+      "You added 5 owner-sheet properties on 3 December 2026. 3 of them do not match your fresh or good-to-go leads, so only 2 count toward the daily target of 5. The target is not met. If matching properties are already on the sheet, update those records. If they are still pending, add them.",
+    );
+    expect(copy.message).not.toMatch(/€|budget|price|range/i);
+    expect(
+      gapSummary({ kind: "owners", actual: 2, required: 5, notRelevant: 3 }),
+    ).toBe("Unable to meet the owner target, 2 of 5. 3 of the properties you added do not match your leads.");
+  });
+
+  it("keeps the short owner copy when every added owner matches", () => {
+    expect(gapSummary({ kind: "owners", actual: 2, required: 5, notRelevant: 0 })).toBe(
+      "Unable to meet the owner target, 2 of 5",
+    );
+  });
 });

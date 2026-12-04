@@ -172,14 +172,26 @@ export function complianceCopy(input: {
   periodEnd: string;
   required: number;
   actual: number;
+  /** Owner rows added that day that do not match the employee's leads. */
+  notRelevant?: number;
 }): { title: string; message: string } {
   const period = formatCompliancePeriod(input.periodStart, input.periodEnd);
   switch (input.kind) {
-    case "owners":
+    case "owners": {
+      const title = `Record update required: owner entries for ${period}`;
+      const unmatched = input.notRelevant ?? 0;
+      if (unmatched > 0) {
+        const added = input.actual + unmatched;
+        return {
+          title,
+          message: `You added ${added} owner-sheet ${added === 1 ? "property" : "properties"} on ${period}. ${unmatched} of them ${unmatched === 1 ? "does" : "do"} not match your fresh or good-to-go leads, so only ${input.actual} ${input.actual === 1 ? "counts" : "count"} toward the daily target of ${input.required}. The target is not met. If matching properties are already on the sheet, update those records. If they are still pending, add them.`,
+        };
+      }
       return {
-        title: `Record update required: owner entries for ${period}`,
+        title,
         message: `The owner sheet for ${period} shows ${input.actual} of the ${input.required} owner entries required for that day. ${UPDATE_OR_COMPLETE}`,
       };
+    }
     case "visits":
       return {
         title: `Record update required: visits for ${period}`,
@@ -274,10 +286,15 @@ export function gapSummary(input: {
   kind: ComplianceAlertKind;
   actual: number;
   required: number;
+  notRelevant?: number;
 }): string {
   switch (input.kind) {
-    case "owners":
-      return `Unable to meet the owner target, ${input.actual} of ${input.required}`;
+    case "owners": {
+      const base = `Unable to meet the owner target, ${input.actual} of ${input.required}`;
+      const unmatched = input.notRelevant ?? 0;
+      if (unmatched <= 0) return base;
+      return `${base}. ${unmatched} of the properties you added ${unmatched === 1 ? "does" : "do"} not match your leads.`;
+    }
     case "visits":
       return `Unable to meet the visit target, ${input.actual} of ${input.required}`;
     case "booking":

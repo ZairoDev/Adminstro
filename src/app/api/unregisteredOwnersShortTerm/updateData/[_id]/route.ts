@@ -7,6 +7,8 @@ import { getDataFromToken } from "@/util/getDataFromToken";
 import { enforceOwnerSheetRentalTypeAccess } from "@/lib/enforceEmployeeRentalType";
 import { normalizeOwnerSheetCityName } from "@/util/ownerSheetLocationFilter";
 import { isProtectedOwnerSheetField } from "@/lib/owner-sheet/added-by";
+import { decideOwnerQuota } from "@/lib/owner-sheet/judge-owner-quota";
+import type { IrrelevantOwnerNotice } from "@/lib/owner-sheet/quota-relevance";
 import { collaboratorOwnerWriteForbidden } from "@/util/collaboratorOwnerAccess";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -93,6 +95,16 @@ export async function PUT(
       }
     }
 
+    let quotaNotice: IrrelevantOwnerNotice | null = null;
+    if (field === "price") {
+      const adderId = String(data.addedByEmployeeId ?? "");
+      const quota = await decideOwnerQuota({ employeeId: adderId, price: data.price });
+      data.quotaRelevant = quota.quotaRelevant;
+      if (quota.notice && adderId && adderId === String(token.id ?? "")) {
+        quotaNotice = quota.notice;
+      }
+    }
+
     await data.save();
 
     if (GEO_TRIGGER_FIELDS.has(field)) {
@@ -111,7 +123,10 @@ export async function PUT(
     }
 
     return NextResponse.json(
-      { message: "Data updated successfully" },
+      {
+        message: "Data updated successfully",
+        ...(quotaNotice ? { quotaNotice } : {}),
+      },
       { status: 200 },
     );
   } catch (err) {

@@ -167,6 +167,11 @@ const unregisteredOwnerShortTermSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    /** False when the price sits outside the adder's fresh and good-to-go lead budgets. */
+    quotaRelevant: {
+      type: Boolean,
+      default: true,
+    },
   },
   {
     timestamps: true,

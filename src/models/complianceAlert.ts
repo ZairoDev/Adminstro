@@ -13,6 +13,8 @@ const complianceAlertSchema = new Schema(
     periodEnd: { type: String, required: true },
     required: { type: Number, required: true },
     actual: { type: Number, required: true },
+    /** Owner rows added that day that do not match the employee's leads. */
+    notRelevant: { type: Number, default: 0 },
     title: { type: String, required: true, maxlength: 300 },
     message: { type: String, required: true, maxlength: 4000 },
     dedupeKey: { type: String, required: true, unique: true },

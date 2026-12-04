@@ -63,6 +63,15 @@ const COUNT_LOOKBACK_DAYS = 400;
 type CountRow = {
   _id: { key?: string; date?: string };
   count?: number;
+  /** Owner rows that fill the daily target. */
+  relevant?: number;
+  /** Priced owner rows outside the employee's fresh and good-to-go leads. */
+  notRelevant?: number;
+};
+
+type OwnerCounts = {
+  relevant: Map<string, number>;
+  notRelevant: Map<string, number>;
 };
 
 type AggregateModel = {
@@ -93,13 +102,16 @@ function eachDate(start: string, end: string): string[] {
   return dates;
 }
 
-function rowsToMap(rows: CountRow[]): Map<string, number> {
+function rowsToMap(
+  rows: CountRow[],
+  pick: (row: CountRow) => number = (row) => row.count ?? 0,
+): Map<string, number> {
   const map = new Map<string, number>();
   for (const row of rows) {
     const key = row._id?.key?.trim();
     const date = row._id?.date;
     if (!key || !date) continue;
-    map.set(countKey(key, date), (map.get(countKey(key, date)) ?? 0) + (row.count ?? 0));
+    map.set(countKey(key, date), (map.get(countKey(key, date)) ?? 0) + pick(row));
   }
   return map;
 }
@@ -154,8 +166,12 @@ async function loadOwnerDateCounts(
   employeeIds: string[],
   rangeStart: Date,
   rangeEnd: Date,
-): Promise<Map<string, number>> {
-  if (employeeIds.length === 0) return new Map();
+): Promise<OwnerCounts> {
+  if (employeeIds.length === 0) return { relevant: new Map(), notRelevant: new Map() };
+  const flaggedOut = { $eq: ["$quotaRelevant", false] };
+  const hasPrice = {
+    $ne: [{ $trim: { input: { $toString: { $ifNull: ["$price", ""] } } } }, ""],
+  };
   const rows = await model.aggregate([
     {
       $match: {
@@ -175,11 +191,16 @@ async function loadOwnerDateCounts(
             },
           },
         },
-        count: { $sum: 1 },
+        // A row with no flag is an older row and still counts.
+        relevant: { $sum: { $cond: [flaggedOut, 0, 1] } },
+        notRelevant: { $sum: { $cond: [{ $and: [flaggedOut, hasPrice] }, 1, 0] } },
       },
     },
   ]);
-  return rowsToMap(rows);
+  return {
+    relevant: rowsToMap(rows, (row) => row.relevant ?? 0),
+    notRelevant: rowsToMap(rows, (row) => row.notRelevant ?? 0),
+  };
 }
 
 function expectedWorkingDates(input: {
@@ -240,6 +261,7 @@ function draftFor(input: {
   periodEnd: string;
   required: number;
   actual: number;
+  notRelevant?: number;
   lateDate?: string;
 }): ComplianceAlertDraft {
   const copy = complianceCopy({
@@ -248,6 +270,7 @@ function draftFor(input: {
     periodEnd: input.periodEnd,
     required: input.required,
     actual: input.actual,
+    notRelevant: input.notRelevant,
   });
   return {
     employeeId: input.employeeId,
@@ -259,6 +282,7 @@ function draftFor(input: {
     periodEnd: input.periodEnd,
     required: input.required,
     actual: input.actual,
+    notRelevant: input.notRelevant ?? 0,
     title: copy.title,
     message: copy.message,
     dedupeKey: complianceDedupeKey({
@@ -389,7 +413,8 @@ export async function scanComplianceAlerts(now: Date = new Date()): Promise<{ cr
     loadEmailDateCounts(Bookings as AggregateModel, salesEmails, rangeStart, rangeEnd),
     loadEmailDateCounts(Query as AggregateModel, leadEmails, rangeStart, rangeEnd),
   ]);
-  const owners = mergeCounts(longOwners, shortOwners);
+  const owners = mergeCounts(longOwners.relevant, shortOwners.relevant);
+  const ownersNotRelevant = mergeCounts(longOwners.notRelevant, shortOwners.notRelevant);
 
   let created = 0;
   const emit = async (draft: ComplianceAlertDraft): Promise<void> => {
@@ -453,6 +478,7 @@ export async function scanComplianceAlerts(now: Date = new Date()): Promise<{ cr
               periodEnd: date,
               required: OWNERS_PER_DAY,
               actual: ownerCount,
+              notRelevant: readCount(ownersNotRelevant, profile.id, date),
             }),
           );
         }

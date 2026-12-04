@@ -801,6 +801,7 @@ useEffect(() => {
         message: string;
         locationGeo?: LocationGeoPoint | null;
         geoSyncStatus?: string;
+        quotaNotice?: { description: string };
       }>(`${apiBasePath}/updateData/${_id}`, {
         field: key,
         value: valueToSave,
@@ -827,11 +828,19 @@ useEffect(() => {
             ? "Saved. Could not geocode; map pin unchanged."
             : "Saved successfully.";
 
-      toast({
-        title: "Saved",
-        description: geoDescription,
-        variant: "default",
-      });
+      if (res.data.quotaNotice) {
+        toast({
+          description: res.data.quotaNotice.description,
+          variant: "warning",
+          duration: Infinity,
+        });
+      } else {
+        toast({
+          title: "Saved",
+          description: geoDescription,
+          variant: "default",
+        });
+      }
 
       if (key === "availability" && onAvailabilityChange) {
         onAvailabilityChange();

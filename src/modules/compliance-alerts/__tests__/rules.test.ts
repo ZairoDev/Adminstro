@@ -1,5 +1,6 @@
 import {
   BOOKING_WINDOW_WORKING_DAYS,
+  BOOSTS_PER_DAY,
   LEADS_PER_DAY,
   LATE_DAYS_THRESHOLD,
   OWNERS_PER_DAY,
@@ -34,12 +35,14 @@ describe("compliance mandate roles", () => {
 describe("daily compliance mandates", () => {
   it("does not alert when the daily count meets the mandate", () => {
     expect(dailyMandateShort(OWNERS_PER_DAY, OWNERS_PER_DAY)).toBe(false);
+    expect(dailyMandateShort(BOOSTS_PER_DAY, BOOSTS_PER_DAY)).toBe(false);
     expect(dailyMandateShort(VISITS_PER_DAY, VISITS_PER_DAY)).toBe(false);
     expect(dailyMandateShort(LEADS_PER_DAY, LEADS_PER_DAY)).toBe(false);
   });
 
   it("alerts when the daily count is short", () => {
     expect(dailyMandateShort(OWNERS_PER_DAY - 1, OWNERS_PER_DAY)).toBe(true);
+    expect(dailyMandateShort(BOOSTS_PER_DAY - 1, BOOSTS_PER_DAY)).toBe(true);
     expect(dailyMandateShort(0, VISITS_PER_DAY)).toBe(true);
     expect(dailyMandateShort(9, LEADS_PER_DAY)).toBe(true);
   });
@@ -234,6 +237,21 @@ describe("compliance email copy", () => {
     expect(
       gapSummary({ kind: "owners", actual: 2, required: 5, notRelevant: 3 }),
     ).toBe("Unable to meet the owner target, 2 of 5. 3 of the properties you added do not match your leads.");
+  });
+
+  it("asks for the missing property boosts", () => {
+    const copy = complianceCopy({
+      kind: "boosts",
+      periodStart: "2026-12-03",
+      periodEnd: "2026-12-03",
+      required: BOOSTS_PER_DAY,
+      actual: 1,
+    });
+    expect(copy.title).toBe("Record update required: property boosts for 3 December 2026");
+    expect(copy.message).toContain("1 of the 3");
+    expect(gapSummary({ kind: "boosts", actual: 1, required: BOOSTS_PER_DAY })).toBe(
+      "Unable to meet the property boost target, 1 of 3",
+    );
   });
 
   it("keeps the short owner copy when every added owner matches", () => {

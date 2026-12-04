@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, Bell, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, Eye } from "lucide-react";
 
+import { ManagedEmployeesPanel } from "@/components/dashboard/ManagedEmployeesPanel";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import type { ManagedEmployeeInsight } from "@/modules/compliance-alerts/insights";
 import {
+  complianceHref,
   gapSummary,
   mandateSeverity,
   severityLabel,
   severityRank,
+  type ComplianceAlertKind,
   type SeverityBand,
 } from "@/modules/compliance-alerts/rules";
 import {
@@ -22,10 +30,11 @@ import {
 type ComplianceAlertRow = {
   id: string;
   employeeId?: string;
-  kind: "owners" | "visits" | "booking" | "leads" | "late";
+  kind: ComplianceAlertKind;
   kindLabel: string;
   employeeName: string;
   employeeRole: string;
+  periodStart?: string;
   periodEnd: string;
   periodLabel: string;
   required: number;
@@ -50,28 +59,49 @@ type RankedPerson = {
   gaps: ScoredGap[];
 };
 
+const KIND_ORDER: Record<ComplianceAlertKind, number> = {
+  booking: 0,
+  visits: 1,
+  boosts: 2,
+  owners: 3,
+  leads: 4,
+  late: 5,
+};
+
 const BAND_STYLE: Record<
   SeverityBand,
-  { chip: string; bar: string; rail: string; count: string }
+  { pill: string; card: string; badge: string; icon: string; bar: string; rail: string }
 > = {
   red: {
-    chip: "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200",
-    bar: "bg-red-600",
-    rail: "bg-red-100 dark:bg-red-950",
-    count: "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200",
+    pill: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-200",
+    card: "bg-rose-50/40 hover:bg-rose-50/70 dark:bg-rose-950/20 dark:hover:bg-rose-950/35",
+    badge: "bg-rose-100 text-rose-700 dark:bg-rose-900/70 dark:text-rose-100",
+    icon: "bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-200",
+    bar: "bg-rose-400",
+    rail: "bg-rose-100 dark:bg-rose-950",
   },
   yellow: {
-    chip: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100",
-    bar: "bg-amber-500",
+    pill: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-100",
+    card: "bg-amber-50/40 hover:bg-amber-50/70 dark:bg-amber-950/20 dark:hover:bg-amber-950/35",
+    badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-100",
+    icon: "bg-amber-100 text-amber-700 dark:bg-amber-900/70 dark:text-amber-100",
+    bar: "bg-amber-400",
     rail: "bg-amber-100 dark:bg-amber-950",
-    count: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100",
   },
   green: {
-    chip: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200",
-    bar: "bg-emerald-600",
+    pill: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200",
+    card: "bg-emerald-50/40 hover:bg-emerald-50/70 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/35",
+    badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-100",
+    icon: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200",
+    bar: "bg-emerald-500",
     rail: "bg-emerald-100 dark:bg-emerald-950",
-    count: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200",
   },
+};
+
+const COUNT_ICON: Record<SeverityBand, typeof AlertTriangle> = {
+  red: AlertTriangle,
+  yellow: Eye,
+  green: CheckCircle2,
 };
 
 function rankPeople(alerts: ComplianceAlertRow[]): RankedPerson[] {
@@ -124,10 +154,6 @@ function rankPeople(alerts: ComplianceAlertRow[]): RankedPerson[] {
   return people;
 }
 
-function fillPercent(gap: ScoredGap): number {
-  return Math.round(gap.recordedShare * 100);
-}
-
 function istToday(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -174,31 +200,79 @@ function warningDaysFor(gaps: ScoredGap[], monthKey: string): WarningDay[] {
     }));
 }
 
-function GapDetails({ gap }: { gap: ScoredGap }) {
-  const style = BAND_STYLE[gap.band];
-  const filled = fillPercent(gap);
+function periodCovers(alert: ComplianceAlertRow, date: string): boolean {
+  const start = alert.periodStart || alert.periodEnd;
+  return start <= date && alert.periodEnd >= date;
+}
+
+function orderedGaps(gaps: ScoredGap[], selected: string): ScoredGap[] {
+  return [...gaps].sort((left, right) => {
+    const leftHit = selected && periodCovers(left.alert, selected) ? 0 : 1;
+    const rightHit = selected && periodCovers(right.alert, selected) ? 0 : 1;
+    if (leftHit !== rightHit) return leftHit - rightHit;
+    const byEnd = right.alert.periodEnd.localeCompare(left.alert.periodEnd);
+    if (byEnd !== 0) return byEnd;
+    const byKind = KIND_ORDER[left.alert.kind] - KIND_ORDER[right.alert.kind];
+    if (byKind !== 0) return byKind;
+    return right.score - left.score;
+  });
+}
+
+function BandMark({ band }: { band: SeverityBand }) {
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-foreground">{gap.summary}</p>
-        <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${style.chip}`}>
-          {severityLabel(gap.band)}
-        </span>
-      </div>
-      <div className="mt-2 flex items-center gap-3">
-        <div
-          className={`h-1.5 flex-1 overflow-hidden rounded-full ${style.rail}`}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={filled}
-          aria-label={`${gap.summary}, ${severityLabel(gap.band)}`}
-        >
-          <span className={`block h-full rounded-full ${style.bar}`} style={{ width: `${filled}%` }} />
+    <span
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-full",
+        BAND_STYLE[band].icon,
+      )}
+      aria-hidden
+    >
+      {band === "yellow" ? (
+        <Eye className="size-4" />
+      ) : band === "green" ? (
+        <Check className="size-4" />
+      ) : (
+        <span className="text-sm font-bold leading-none">!</span>
+      )}
+    </span>
+  );
+}
+
+function GapCard({ gap }: { gap: ScoredGap }) {
+  const style = BAND_STYLE[gap.band];
+  const filled = Math.round(gap.recordedShare * 100);
+  return (
+    <Link
+      href={complianceHref(gap.alert.kind)}
+      className={cn(
+        "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:px-4",
+        style.card,
+      )}
+    >
+      <BandMark band={gap.band} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm leading-snug text-foreground">{gap.summary}</p>
+          <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", style.badge)}>
+            {severityLabel(gap.band)}
+          </span>
         </div>
-        <span className="shrink-0 text-xs text-muted-foreground">{gap.alert.periodLabel}</span>
+        <div className="mt-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+          <div
+            className={cn("h-1.5 overflow-hidden rounded-full sm:flex-1", style.rail)}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={filled}
+            aria-label={`${gap.summary}, ${severityLabel(gap.band)}`}
+          >
+            <span className={cn("block h-full rounded-full", style.bar)} style={{ width: `${filled}%` }} />
+          </div>
+          <span className="shrink-0 text-xs text-muted-foreground">{gap.alert.periodLabel}</span>
+        </div>
       </div>
-    </div>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </Link>
   );
 }
 
@@ -218,37 +292,64 @@ function PersonAlerts({
   const days = warningDaysFor(person.gaps, monthKey);
   const todayInMonth = today.startsWith(monthKey);
   const todayHasWarning = days.some((day) => day.date === today);
-  const [selected, setSelected] = useState(todayInMonth && todayHasWarning ? today : "");
-  const open = days.find((day) => day.date === selected);
+  const [selected, setSelected] = useState(
+    todayInMonth && todayHasWarning ? today : (days[days.length - 1]?.date ?? ""),
+  );
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const clickGate = useRef<string | null>(null);
+  const pickDay = (date: string) => {
+    if (clickGate.current === date) return;
+    clickGate.current = date;
+    queueMicrotask(() => {
+      clickGate.current = null;
+    });
+    const next = selectedRef.current === date ? "" : date;
+    selectedRef.current = next;
+    setSelected(next);
+  };
+  const cards = selected
+    ? orderedGaps(
+        person.gaps.filter((gap) => gap.alert.periodEnd === selected),
+        selected,
+      )
+    : [];
 
   return (
-    <div className="px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="px-4 py-4 sm:px-5">
+      <p className="text-sm text-foreground">
         {rank != null ? (
-          <span className="w-6 text-sm font-semibold tabular-nums text-muted-foreground">{rank}</span>
+          <span className="mr-2 font-semibold tabular-nums text-muted-foreground">{rank}</span>
         ) : null}
-        <p className="min-w-0 flex-1 text-sm font-medium text-foreground">
-          {person.name}
-          <span className="ml-2 font-normal text-muted-foreground">{person.role}</span>
-          <span className="ml-2 font-normal text-muted-foreground">{workingDays} working days</span>
-        </p>
-        <span className={`rounded-md border px-2 py-0.5 text-xs font-medium ${BAND_STYLE[person.band].chip}`}>
-          {severityLabel(person.band)}
+        <span className="font-semibold">{person.name}</span>
+        <span className="font-normal text-muted-foreground">
+          {" | "}
+          {person.role ? `${person.role} • ` : ""}
+          {workingDays} working days
         </span>
-      </div>
+      </p>
       {days.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={`Warning days for ${person.name}`}>
+        <div
+          className="relative z-10 mt-3 flex flex-wrap gap-2"
+          role="group"
+          aria-label={`Warning days for ${person.name}`}
+        >
           {days.map((day) => {
             const active = selected === day.date;
-            const style = BAND_STYLE[day.band];
             return (
               <button
                 key={day.date}
                 type="button"
+                data-date={day.date}
                 aria-pressed={active}
-                aria-label={`${Number(day.date.slice(8))} ${severityLabel(day.band)}`}
-                className={`h-8 min-w-8 rounded-md border px-2 text-xs font-medium tabular-nums ${style.chip} ${active ? "ring-2 ring-foreground" : ""}`}
-                onClick={() => setSelected(active ? "" : day.date)}
+                aria-label={`${Number(day.date.slice(8))} ${severityLabel(day.band)}, ${active ? "hide alerts" : "show alerts"}`}
+                className={cn(
+                  "inline-flex size-10 cursor-pointer items-center justify-center rounded-lg border text-sm font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  active
+                    ? "border-slate-600 bg-slate-600 text-white"
+                    : "border-border bg-background text-foreground hover:bg-muted",
+                )}
+                onClick={(event) => pickDay(event.currentTarget.dataset.date || day.date)}
               >
                 {Number(day.date.slice(8))}
               </button>
@@ -256,18 +357,13 @@ function PersonAlerts({
           })}
         </div>
       ) : (
-        <p className="mt-2 text-xs text-muted-foreground">No warning day in this month.</p>
+        <p className="mt-2 text-sm text-muted-foreground">No warning day in this month.</p>
       )}
-      {open ? (
-        <ul className="mt-3 space-y-3 border-t border-border pt-3">
-          {person.gaps.map((gap) => (
-            <li
-              key={gap.alert.id}
-              className={
-                gap.alert.periodEnd === selected ? "rounded-md bg-muted/70 px-2 py-2" : undefined
-              }
-            >
-              <GapDetails gap={gap} />
+      {cards.length > 0 ? (
+        <ul className="mt-3 space-y-2">
+          {cards.map((gap) => (
+            <li key={gap.alert.id}>
+              <GapCard gap={gap} />
             </li>
           ))}
         </ul>
@@ -283,6 +379,13 @@ export function ComplianceAlertsSection() {
   const [workingDays, setWorkingDays] = useState<Record<string, number>>({});
   const [scope, setScope] = useState<"all" | "own">("own");
   const [failed, setFailed] = useState(false);
+  const [tab, setTab] = useState<"mine" | "managed">("mine");
+  const [managed, setManaged] = useState<{
+    hasDirectReports: boolean;
+    employees: ManagedEmployeeInsight[];
+  } | null>(null);
+  const [managedFailed, setManagedFailed] = useState(false);
+  const [managedLoading, setManagedLoading] = useState(true);
   const today = istToday();
   const month = parsePayrollMonth(monthKey) ?? current;
   const atLatest = comparePayrollMonths(month, current) >= 0;
@@ -316,6 +419,36 @@ export function ComplianceAlertsSection() {
     };
   }, [monthKey]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setManagedFailed(false);
+    setManagedLoading(true);
+    fetch(`/api/compliance-alerts/managed?month=${monthKey}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Failed to load insights");
+        const body = (await response.json()) as {
+          hasDirectReports?: boolean;
+          employees?: ManagedEmployeeInsight[];
+        };
+        if (!cancelled) {
+          setManaged({
+            hasDirectReports: body.hasDirectReports === true,
+            employees: body.employees ?? [],
+          });
+          setManagedLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setManagedFailed(true);
+          setManagedLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [monthKey]);
+
   const ranked = useMemo(() => (alerts ? rankPeople(alerts) : []), [alerts]);
   const counts = useMemo(() => {
     const total = { red: 0, yellow: 0, green: 0 };
@@ -329,59 +462,97 @@ export function ComplianceAlertsSection() {
     return total;
   }, [ranked, scope]);
 
+  const showManaged = managed?.hasDirectReports === true;
+  const showingMine = !showManaged || tab === "mine";
+
   return (
-    <section className="mb-6 rounded-lg border border-border bg-card" aria-label="Alerts">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Alerts</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {scope === "all"
-              ? "Ranked by how far each person is from the mandate. A day shows the strongest warning for that day."
-              : "Your warning days. A day shows the strongest warning for that day."}
-          </p>
+    <section className="mb-6 rounded-2xl border border-border bg-card shadow-sm" aria-label="Alerts">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-500 dark:bg-rose-950/60 dark:text-rose-300">
+            <Bell className="size-5" aria-hidden />
+          </span>
+          <div>
+            <h2 className="text-lg font-semibold leading-tight text-foreground">Alerts</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {showManaged && tab === "managed"
+                ? "Direct reports only. Status follows each person's targets and recorded activity."
+                : scope === "all"
+                  ? "Ranked by how far each person is from the mandate. A day shows the strongest warning for that day."
+                  : "Your warning days. A day shows the strongest warning for that day."}
+            </p>
+          </div>
         </div>
-        {ranked.length > 0 ? (
+        {showingMine && ranked.length > 0 ? (
           <div className="flex flex-wrap gap-2" aria-label="Severity counts">
-            {(["red", "yellow", "green"] as const).map((band) => (
-              <span
-                key={band}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium ${BAND_STYLE[band].count}`}
-              >
-                {severityLabel(band)} {counts[band]}
-              </span>
-            ))}
+            {(["red", "yellow", "green"] as const).map((band) => {
+              const Icon = COUNT_ICON[band];
+              return (
+                <span
+                  key={band}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
+                    BAND_STYLE[band].pill,
+                  )}
+                >
+                  <Icon className="size-3.5" aria-hidden />
+                  {severityLabel(band)} {counts[band]}
+                </span>
+              );
+            })}
           </div>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+      {showManaged ? (
+        <div className="border-b border-border px-4 py-3 sm:px-5">
+          <Tabs value={tab} onValueChange={(value) => setTab(value === "managed" ? "managed" : "mine")}>
+            <TabsList>
+              <TabsTrigger value="mine">My Alerts</TabsTrigger>
+              <TabsTrigger value="managed">Managed Employees</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 sm:px-5">
         <Button
           type="button"
           variant="outline"
-          className="h-10 cursor-pointer"
+          className="h-10 cursor-pointer rounded-lg px-3 font-normal"
           onClick={() => setMonthKey(addPayrollMonths(month, -1).key)}
         >
           Previous
         </Button>
-        <label className="sr-only" htmlFor="alerts-month">
-          Month
-        </label>
-        <select
-          id="alerts-month"
-          className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-          value={month.key}
-          onChange={(event) => setMonthKey(event.target.value)}
-        >
-          {monthChoices().map((option) => (
-            <option key={option.key} value={option.key}>
-              {payrollMonthLabel(option)}
-            </option>
-          ))}
-        </select>
+        <div className="relative">
+          <Calendar
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <label className="sr-only" htmlFor="alerts-month">
+            Month
+          </label>
+          <select
+            id="alerts-month"
+            className="h-10 cursor-pointer appearance-none rounded-lg border border-input bg-background pl-9 pr-8 text-sm"
+            value={month.key}
+            onChange={(event) => setMonthKey(event.target.value)}
+          >
+            {monthChoices().map((option) => (
+              <option key={option.key} value={option.key}>
+                {payrollMonthLabel(option)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+        </div>
         <Button
           type="button"
           variant="outline"
-          className="h-10 cursor-pointer"
+          className="h-10 cursor-pointer rounded-lg px-3 font-normal"
           disabled={atLatest}
           onClick={() => setMonthKey(addPayrollMonths(month, 1).key)}
         >
@@ -390,28 +561,29 @@ export function ComplianceAlertsSection() {
         <Button
           type="button"
           variant="outline"
-          className="h-10 cursor-pointer"
+          className="h-10 cursor-pointer gap-2 rounded-lg px-3 font-normal"
           onClick={() => setMonthKey(current.key)}
         >
+          <Calendar className="size-4 text-muted-foreground" aria-hidden />
           This month
         </Button>
       </div>
 
-      {alerts === null && !failed ? (
+      {showingMine && alerts === null && !failed ? (
         <p className="px-4 py-8 text-center text-sm text-muted-foreground">Loading alerts</p>
       ) : null}
 
-      {failed ? (
+      {showingMine && failed ? (
         <p className="px-4 py-8 text-center text-sm text-muted-foreground">
           Alerts could not be loaded.
         </p>
       ) : null}
 
-      {alerts && alerts.length === 0 ? (
+      {showingMine && alerts && alerts.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-muted-foreground">No alerts</p>
       ) : null}
 
-      {ranked.length > 0 ? (
+      {showingMine && ranked.length > 0 ? (
         <div className="divide-y divide-border">
           {ranked.map((person, index) => (
             <PersonAlerts
@@ -424,6 +596,14 @@ export function ComplianceAlertsSection() {
             />
           ))}
         </div>
+      ) : null}
+
+      {showManaged && tab === "managed" ? (
+        <ManagedEmployeesPanel
+          loading={managedLoading}
+          failed={managedFailed}
+          employees={managed?.employees ?? []}
+        />
       ) : null}
     </section>
   );

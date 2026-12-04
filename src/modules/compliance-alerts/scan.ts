@@ -1,5 +1,3 @@
-import type { PipelineStage } from "mongoose";
-
 import AttendanceRecord from "@/models/attendanceRecord";
 import CompanyHoliday from "@/models/companyHoliday";
 import EmployeeShiftAssignment from "@/models/employeeShiftAssignment";
@@ -8,17 +6,28 @@ import LeaveRequest from "@/models/leaveRequest";
 import Query from "@/models/query";
 import Visits from "@/models/visit";
 import Bookings from "@/models/booking";
+import { Boosters } from "@/models/propertyBooster";
 import { unregisteredOwner } from "@/models/unregisteredOwner";
 import { unregisteredOwnerShortTerm } from "@/models/unregisteredOwnerShortTerm";
-import { isHoliday, resolveWorkShift } from "@/modules/attendance/calculate";
+import { resolveWorkShift } from "@/modules/attendance/calculate";
 import {
   addAttendanceDays,
   cutoffInstant,
   istDateKey,
   istDayBounds,
-  isWeeklyOffDay,
   shiftWindow,
 } from "@/modules/attendance/dates";
+import {
+  eachDate,
+  expectedWorkingDates,
+  loadEmailDateCounts,
+  loadOwnerDateCounts,
+  mergeCounts,
+  readCount,
+  sumCounts,
+  type AggregateModel,
+  type LeaveRange,
+} from "@/modules/compliance-alerts/activity";
 import {
   employeeView,
   getOrCreatePolicy,
@@ -27,10 +36,11 @@ import {
   toRules,
   type EmployeeLean,
 } from "@/modules/attendance/service";
-import type { HolidayMark, ShiftAssignmentRange, ShiftChoice } from "@/modules/attendance/types";
+import type { HolidayMark, ShiftAssignmentRange } from "@/modules/attendance/types";
 import {
   BOOKINGS_REQUIRED,
   BOOKING_WINDOW_WORKING_DAYS,
+  BOOSTS_PER_DAY,
   LEADS_PER_DAY,
   LATE_DAYS_THRESHOLD,
   LATE_WINDOW_WORKING_DAYS,
@@ -41,7 +51,6 @@ import {
   complianceCopy,
   complianceDedupeKey,
   dailyMandateShort,
-  isExpectedWorkingDay,
   isLeadMandateRole,
   isSalesMandateRole,
   lateBreach,
@@ -57,199 +66,7 @@ import {
 import { connectDb } from "@/util/db";
 import { TEST_SUPERADMIN_EMAIL } from "@/util/employeeConstants";
 
-const MAX_WALK_DAYS = 4000;
 const COUNT_LOOKBACK_DAYS = 400;
-
-type CountRow = {
-  _id: { key?: string; date?: string };
-  count?: number;
-  /** Owner rows that fill the daily target. */
-  relevant?: number;
-  /** Priced owner rows outside the employee's fresh and good-to-go leads. */
-  notRelevant?: number;
-};
-
-type OwnerCounts = {
-  relevant: Map<string, number>;
-  notRelevant: Map<string, number>;
-};
-
-type AggregateModel = {
-  aggregate: (pipeline: PipelineStage[]) => Promise<CountRow[]>;
-};
-
-type LeaveRange = { fromDate: string; toDate: string };
-
-function countKey(ownerKey: string, date: string): string {
-  return `${ownerKey}|${date}`;
-}
-
-function readCount(map: Map<string, number>, ownerKey: string, date: string): number {
-  return map.get(countKey(ownerKey, date)) ?? 0;
-}
-
-function sumCounts(map: Map<string, number>, ownerKey: string, dates: string[]): number {
-  return dates.reduce((total, date) => total + readCount(map, ownerKey, date), 0);
-}
-
-function eachDate(start: string, end: string): string[] {
-  const dates: string[] = [];
-  let cursor = start;
-  while (cursor <= end && dates.length < 500) {
-    dates.push(cursor);
-    cursor = addAttendanceDays(cursor, 1);
-  }
-  return dates;
-}
-
-function rowsToMap(
-  rows: CountRow[],
-  pick: (row: CountRow) => number = (row) => row.count ?? 0,
-): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const row of rows) {
-    const key = row._id?.key?.trim();
-    const date = row._id?.date;
-    if (!key || !date) continue;
-    map.set(countKey(key, date), (map.get(countKey(key, date)) ?? 0) + pick(row));
-  }
-  return map;
-}
-
-function mergeCounts(left: Map<string, number>, right: Map<string, number>): Map<string, number> {
-  const merged = new Map(left);
-  for (const [key, count] of right) {
-    merged.set(key, (merged.get(key) ?? 0) + count);
-  }
-  return merged;
-}
-
-const emailExpression = {
-  $toLower: { $trim: { input: { $ifNull: ["$createdBy", ""] } } },
-};
-
-async function loadEmailDateCounts(
-  model: AggregateModel,
-  emails: string[],
-  rangeStart: Date,
-  rangeEnd: Date,
-): Promise<Map<string, number>> {
-  if (emails.length === 0) return new Map();
-  const rows = await model.aggregate([
-    {
-      $match: {
-        createdAt: { $gte: rangeStart, $lt: rangeEnd },
-        $expr: { $in: [emailExpression, emails] },
-      },
-    },
-    {
-      $group: {
-        _id: {
-          key: emailExpression,
-          date: {
-            $dateToString: {
-              format: "%Y-%m-%d",
-              date: "$createdAt",
-              timezone: "Asia/Kolkata",
-            },
-          },
-        },
-        count: { $sum: 1 },
-      },
-    },
-  ]);
-  return rowsToMap(rows);
-}
-
-async function loadOwnerDateCounts(
-  model: AggregateModel,
-  employeeIds: string[],
-  rangeStart: Date,
-  rangeEnd: Date,
-): Promise<OwnerCounts> {
-  if (employeeIds.length === 0) return { relevant: new Map(), notRelevant: new Map() };
-  const flaggedOut = { $eq: ["$quotaRelevant", false] };
-  const hasPrice = {
-    $ne: [{ $trim: { input: { $toString: { $ifNull: ["$price", ""] } } } }, ""],
-  };
-  const rows = await model.aggregate([
-    {
-      $match: {
-        createdAt: { $gte: rangeStart, $lt: rangeEnd },
-        addedByEmployeeId: { $in: employeeIds },
-      },
-    },
-    {
-      $group: {
-        _id: {
-          key: "$addedByEmployeeId",
-          date: {
-            $dateToString: {
-              format: "%Y-%m-%d",
-              date: "$createdAt",
-              timezone: "Asia/Kolkata",
-            },
-          },
-        },
-        // A row with no flag is an older row and still counts.
-        relevant: { $sum: { $cond: [flaggedOut, 0, 1] } },
-        notRelevant: { $sum: { $cond: [{ $and: [flaggedOut, hasPrice] }, 1, 0] } },
-      },
-    },
-  ]);
-  return {
-    relevant: rowsToMap(rows, (row) => row.relevant ?? 0),
-    notRelevant: rowsToMap(rows, (row) => row.notRelevant ?? 0),
-  };
-}
-
-function expectedWorkingDates(input: {
-  from: string;
-  through: string;
-  joiningDate: string | null;
-  exitDate: string | null;
-  departmentId: string | null;
-  jobPositionId: string | null;
-  personalShifts: ShiftAssignmentRange[];
-  departmentShifts: ReadonlyMap<string, ShiftChoice>;
-  positionShifts: ReadonlyMap<string, ShiftChoice>;
-  policy: ReturnType<typeof toRules>;
-  holidays: HolidayMark[];
-  leaveRanges: LeaveRange[];
-}): string[] {
-  const dates: string[] = [];
-  let cursor = input.from;
-  let guard = 0;
-  while (cursor <= input.through && guard < MAX_WALK_DAYS) {
-    guard += 1;
-    const shift = resolveWorkShift({
-      date: cursor,
-      policy: input.policy,
-      personalShifts: input.personalShifts,
-      departmentId: input.departmentId,
-      jobPositionId: input.jobPositionId,
-      departmentShifts: input.departmentShifts,
-      positionShifts: input.positionShifts,
-    });
-    const onApprovedLeave = input.leaveRanges.some(
-      (leave) => leave.fromDate <= cursor && leave.toDate >= cursor,
-    );
-    if (
-      isExpectedWorkingDay({
-        date: cursor,
-        holiday: isHoliday(cursor, input.departmentId, input.holidays),
-        weeklyOff: isWeeklyOffDay(cursor, shift.weeklyOffDays, input.policy.alternateSaturdayOff),
-        onApprovedLeave,
-        joiningDate: input.joiningDate,
-        exitDate: input.exitDate,
-      })
-    ) {
-      dates.push(cursor);
-    }
-    cursor = addAttendanceDays(cursor, 1);
-  }
-  return dates;
-}
 
 function draftFor(input: {
   employeeId: string;
@@ -397,6 +214,14 @@ export async function scanComplianceAlerts(now: Date = new Date()): Promise<{ cr
         .filter((email) => email.length > 0),
     ),
   ];
+  const salesNames = [
+    ...new Set(
+      profiles
+        .filter(({ employee }) => isSalesMandateRole(employee.role ?? ""))
+        .map(({ profile }) => profile.name.trim().toLowerCase())
+        .filter((name) => name.length > 0 && name !== "unnamed employee"),
+    ),
+  ];
   const leadEmails = [
     ...new Set(
       profiles
@@ -406,12 +231,13 @@ export async function scanComplianceAlerts(now: Date = new Date()): Promise<{ cr
     ),
   ];
 
-  const [longOwners, shortOwners, visits, bookings, leads] = await Promise.all([
+  const [longOwners, shortOwners, visits, bookings, leads, boosts] = await Promise.all([
     loadOwnerDateCounts(unregisteredOwner as AggregateModel, salesIds, rangeStart, rangeEnd),
     loadOwnerDateCounts(unregisteredOwnerShortTerm as AggregateModel, salesIds, rangeStart, rangeEnd),
     loadEmailDateCounts(Visits as AggregateModel, salesEmails, rangeStart, rangeEnd),
     loadEmailDateCounts(Bookings as AggregateModel, salesEmails, rangeStart, rangeEnd),
     loadEmailDateCounts(Query as AggregateModel, leadEmails, rangeStart, rangeEnd),
+    loadEmailDateCounts(Boosters as AggregateModel, salesNames, rangeStart, rangeEnd),
   ]);
   const owners = mergeCounts(longOwners.relevant, shortOwners.relevant);
   const ownersNotRelevant = mergeCounts(longOwners.notRelevant, shortOwners.notRelevant);
@@ -447,6 +273,7 @@ export async function scanComplianceAlerts(now: Date = new Date()): Promise<{ cr
       leaveRanges,
     });
     const emailKey = profile.email.trim().toLowerCase();
+    const nameKey = profile.name.trim().toLowerCase();
     const sales = isSalesMandateRole(role);
     const leadGen = isLeadMandateRole(role);
 
@@ -481,6 +308,24 @@ export async function scanComplianceAlerts(now: Date = new Date()): Promise<{ cr
               notRelevant: readCount(ownersNotRelevant, profile.id, date),
             }),
           );
+        }
+        if (nameKey && nameKey !== "unnamed employee") {
+          const boostCount = readCount(boosts, nameKey, date);
+          if (dailyMandateShort(boostCount, BOOSTS_PER_DAY)) {
+            await emit(
+              draftFor({
+                employeeId: profile.id,
+                employeeName: profile.name,
+                employeeEmail: emailKey,
+                role,
+                kind: "boosts",
+                periodStart: date,
+                periodEnd: date,
+                required: BOOSTS_PER_DAY,
+                actual: boostCount,
+              }),
+            );
+          }
         }
         if (emailKey) {
           const visitCount = readCount(visits, emailKey, date);

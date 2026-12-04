@@ -14,6 +14,7 @@ const MONTHS = [
 ] as const;
 
 export const OWNERS_PER_DAY = 5;
+export const BOOSTS_PER_DAY = 3;
 export const VISITS_PER_DAY = 2;
 export const BOOKINGS_REQUIRED = 1;
 export const BOOKING_WINDOW_WORKING_DAYS = 3;
@@ -35,12 +36,13 @@ export const SALES_MANDATE_ROLES = [
 
 export const LEAD_MANDATE_ROLES = ["LeadGen"] as const;
 
-export const COMPLIANCE_ALERT_KINDS = ["owners", "visits", "booking", "leads", "late"] as const;
+export const COMPLIANCE_ALERT_KINDS = ["owners", "boosts", "visits", "booking", "leads", "late"] as const;
 
 export type ComplianceAlertKind = (typeof COMPLIANCE_ALERT_KINDS)[number];
 
 const KIND_LABEL: Record<ComplianceAlertKind, string> = {
   owners: "Owner sheet",
+  boosts: "Property boost",
   visits: "Visits",
   booking: "Booking",
   leads: "Lead generation",
@@ -192,6 +194,11 @@ export function complianceCopy(input: {
         message: `The owner sheet for ${period} shows ${input.actual} of the ${input.required} owner entries required for that day. ${UPDATE_OR_COMPLETE}`,
       };
     }
+    case "boosts":
+      return {
+        title: `Record update required: property boosts for ${period}`,
+        message: `The property boost record for ${period} shows ${input.actual} of the ${input.required} property boosts required for that day. ${UPDATE_OR_COMPLETE}`,
+      };
     case "visits":
       return {
         title: `Record update required: visits for ${period}`,
@@ -219,6 +226,8 @@ export function complianceHref(kind: ComplianceAlertKind): string {
   switch (kind) {
     case "owners":
       return "/dashboard/unregistered-owner";
+    case "boosts":
+      return "/dashboard/propertyBoost";
     case "visits":
       return "/dashboard/visits";
     case "booking":
@@ -295,6 +304,8 @@ export function gapSummary(input: {
       if (unmatched <= 0) return base;
       return `${base}. ${unmatched} of the properties you added ${unmatched === 1 ? "does" : "do"} not match your leads.`;
     }
+    case "boosts":
+      return `Unable to meet the property boost target, ${input.actual} of ${input.required}`;
     case "visits":
       return `Unable to meet the visit target, ${input.actual} of ${input.required}`;
     case "booking":
